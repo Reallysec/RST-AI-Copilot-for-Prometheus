@@ -4,7 +4,63 @@ Customer-facing changes per release. Versions are the gateway image tag
 (`GATEWAY_IMAGE_TAG` in `docker-compose.prod.yml`), which is also what the
 delivery archive is named after.
 
+From 0.2.5 on, the release workflow publishes each section to
+reallysec.com/changelog as well (`scripts/release_notes.py --site`), and the tag
+does not publish unless the section has this shape:
+
+```markdown
+## <version> — <date>
+
+Summary: one line on what this release brings
+
+- English notes …
+
+<!-- zh -->
+摘要：一句话说明这个版本带来了什么
+
+- 中文说明……
+```
+
+Both summary lines are required, and so is the Chinese half. Write for
+customers: everything in the section is public on the website.
+
 ---
+
+## 0.2.6 — 2026-12-04
+
+Summary: the one-line install works again, and Sign out ends the single sign-on session
+
+- **The one-line install works again**: the 0.2.3, 0.2.4 and 0.2.5 archives shipped `deploy.sh` and
+  `deploy/rst-update.sh` without the executable bit, so `install.sh` stopped at *Permission denied*, and so did
+  `./deploy.sh` and `./deploy/rst-update.sh` run by hand. The scripts are executable again, and `install.sh` and the
+  guides now run them as `bash ./deploy.sh` and `bash deploy/rst-update.sh`, which also works on hosts installed from
+  those archives.
+- **Sign out under single sign-on**: with SSO on, the account menu had no **Sign out**. It now has one, and it also
+  ends the session at the identity provider, so the next visit asks for the password again. `deploy.sh` finds the
+  provider's logout address by itself; manual installs can set `OIDC_LOGOUT_URL` (see the deployment guide).
+- **A way to request a trial**: an unactivated **License** page has a card that links to the 14-day trial request on
+  reallysec.com, and the upgrade dialog links there too.
+- **The query you fixed is the one kept**: when you edit the PromQL of an answer, the conversation keeps and shows
+  the query that actually ran, also after reopening it, and also when Prometheus had rejected the generated query.
+  Asking about a metric by name runs that metric instead of an unrelated example query.
+- **EULA 2.0**: the agreement now states the 7-day grace period after a license expires and what the product sends
+  in license heartbeats and update checks. Every user is asked to accept it once after upgrading.
+- **Fixes**: the English UI is announced as English to screen readers and browser translation after a page reload;
+  `install.sh --version 0.1.x` downloads the renamed 0.1 archives.
+
+<!-- zh -->
+摘要：一行安装恢复可用，单点登录下「退出登录」会同时结束身份提供方的会话
+
+- **一行安装恢复可用**：0.2.3、0.2.4、0.2.5 的交付包里 `deploy.sh` 和 `deploy/rst-update.sh` 缺少执行权限，
+  `install.sh` 会停在 *Permission denied*，手动执行 `./deploy.sh`、`./deploy/rst-update.sh` 也一样。现在脚本恢复可执行，
+  `install.sh` 和部署文档改为用 `bash ./deploy.sh`、`bash deploy/rst-update.sh` 运行，从上述版本安装的主机同样适用。
+- **单点登录下可以退出**：开启 SSO 时，账户菜单里没有 **退出登录**。现在有了，并且会同时结束身份提供方的会话，
+  下次访问需要重新输入密码。`deploy.sh` 会自动获取身份提供方的登出地址；手动部署可设置 `OIDC_LOGOUT_URL`（见部署文档）。
+- **申请试用的入口**：未激活时，**产品激活** 页有一张卡片，链接到 reallysec.com 的 14 天试用申请；升级对话框里也有同样的链接。
+- **保留你改过的查询**：手动修改回答里的 PromQL 后，对话保存并显示实际执行的查询，重新打开对话也一样，
+  生成的查询被 Prometheus 拒绝时也一样。直接问某个指标时，执行的是这个指标本身，而不是不相关的示例查询。
+- **EULA 2.0**：协议写明了许可到期后的 7 天宽限期，以及许可心跳和更新检查会发送哪些信息。升级后每位用户需要重新同意一次。
+- **修复**：英文界面刷新后，屏幕阅读器和浏览器翻译会按英文处理；`install.sh --version 0.1.x` 能下载改名后的 0.1 交付包。
 
 ## 0.2.5 — 2026-12-03
 

@@ -225,7 +225,7 @@ fetch_bundle() {
 
 if [ "$DOWNLOAD_ONLY" = 1 ]; then
   fetch_bundle
-  say "== saved $PWD/$ARCHIVE; on the target host: tar xzf $ARCHIVE && cd $TOPDIR && ./deploy.sh"
+  say "== saved $PWD/$ARCHIVE; on the target host: tar xzf $ARCHIVE && cd $TOPDIR && bash ./deploy.sh"
   exit 0
 fi
 
@@ -242,4 +242,6 @@ tar xzf "$ARCHIVE" -C "$DIR" --strip-components=1
 say "== unpacked; starting deploy.sh"
 cd "$DIR"
 rm -rf "$WORK"   # exec skips the EXIT trap
-exec ./deploy.sh </dev/tty
+# `bash ./deploy.sh`, not `./deploy.sh`: bundles 0.2.3 to 0.2.5 shipped deploy.sh without the
+# executable bit (git had it as 100644), so exec'ing it directly failed with Permission denied.
+exec bash ./deploy.sh </dev/tty

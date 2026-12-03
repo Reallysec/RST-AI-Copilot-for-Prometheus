@@ -129,7 +129,7 @@ same directory) and run `deploy.sh`:
 ```bash
 sudo mkdir -p /opt/rst-ai-copilot-for-prometheus
 sudo tar xzf RST-AI-Copilot-for-Prometheus-<version>.tar.gz -C /opt/rst-ai-copilot-for-prometheus --strip-components=1
-cd /opt/rst-ai-copilot-for-prometheus && sudo ./deploy.sh
+cd /opt/rst-ai-copilot-for-prometheus && sudo bash ./deploy.sh
 ```
 
 `deploy.sh` walks through (prompts are bilingual):
@@ -328,6 +328,10 @@ page, **effective immediately**.
 `https://<host>/oauth2/callback` and set `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`,
 `OAUTH2_PROXY_REDIRECT_URL`, `OAUTH2_PROXY_COOKIE_SECRET` (`openssl rand -base64 32`), `OAUTH2_PROXY_COOKIE_SECURE=true`,
 `OAUTH2_PROXY_REVERSE_PROXY=true` and `OAUTH2_PROXY_SKIP_OIDC_DISCOVERY=false` (`deploy.sh` writes all of them).
+Signing out clears oauth2-proxy's cookie and then ends the IdP session; otherwise the next visit logs straight back
+in. For that, set `OIDC_LOGOUT_URL` (the IdP's end-session URL; not needed for Keycloak) and add the IdP's host
+(`host:port` when it has a port) to `OAUTH2_PROXY_WHITELIST_DOMAINS`, comma-separated after the site address.
+`deploy.sh` reads both from the IdP's discovery document.
 The SSO stack bundles the same `pgvector/pgvector:pg16` with the same `RST_DB_URL`.
 
 The `--profile bundled-idp` services (Keycloak + OpenLDAP) are **a demo / test fixture only**: they listen on
@@ -392,8 +396,8 @@ containers are recreated under the new names (same volumes); the backup and rest
    and per-artifact sha256 are checked, fail-closed, into `./release/staging`.
 2. **Host**:
    ```bash
-   ./deploy/rst-update.sh              # load the staged image → switch GATEWAY_IMAGE_TAG → health probe
-   ./deploy/rst-update.sh --rollback   # back to the previous version
+   bash deploy/rst-update.sh           # load the staged image → switch GATEWAY_IMAGE_TAG → health probe
+   bash deploy/rst-update.sh --rollback # back to the previous version
    ```
    Success needs three consecutive 200s from `/healthz`, otherwise it **rolls back automatically**. The compose files
    and Caddyfiles from the bundle replace the installed ones (old files kept as `*.bak` and restored on rollback);
@@ -437,7 +441,7 @@ Back up:
 | Alerts page empty | Alertmanager URL and auth; does Alertmanager itself have active alerts |
 | Notifications not delivered | the error in the delivery list on the Notifications page; outbound access to the channel; re-queue once fixed |
 | "cannot reach the license server" | outbound `license.reallysec.com:443`; offline hosts use offline activation (§10) |
-| Problems after an update | `./deploy/rst-update.sh --rollback` |
+| Problems after an update | `bash deploy/rst-update.sh --rollback` |
 | License suddenly invalid | was `state/machine-id` or `state/server_guid` regenerated? |
 
 ---
@@ -450,7 +454,7 @@ In the install directory (default `/opt/rst-ai-copilot-for-prometheus`). Back up
 cd /opt/rst-ai-copilot-for-prometheus
 # SSO installs use docker-compose.sso.yml instead
 
-# A. remove the containers, keep the volumes (re-running ./deploy.sh here restores everything)
+# A. remove the containers, keep the volumes (re-running bash ./deploy.sh here restores everything)
 docker compose -f docker-compose.prod.yml down
 
 # B. remove the volumes too: gateway state, database and Caddy certificates are gone for good

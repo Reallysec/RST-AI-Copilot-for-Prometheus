@@ -41,7 +41,7 @@
 ```bash
 sha256sum -c RST-AI-Copilot-for-Prometheus-<版本>.tar.gz.sha256
 tar xzf RST-AI-Copilot-for-Prometheus-<版本>.tar.gz
-cd RST-AI-Copilot-for-Prometheus-<版本> && ./deploy.sh
+cd RST-AI-Copilot-for-Prometheus-<版本> && bash ./deploy.sh
 ```
 
 `deploy.sh` 加载镜像、生成密钥和主机指纹，询问大模型、Prometheus / Alertmanager / Grafana 地址与认证，让你设定

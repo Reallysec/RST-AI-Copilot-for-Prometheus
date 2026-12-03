@@ -1,6 +1,6 @@
 # RST AI Copilot for Prometheus — End User License Agreement
 
-Version 1.1 · Effective 2026-10-06
+Version 2.0 · Effective 2026-11-24
 
 This End User License Agreement (the "Agreement") is between Anhui Reallysec
 Information Technology Ltd. (安徽斯普朗克信息技术有限公司, "Reallysec") and the
@@ -12,7 +12,7 @@ authority to bind that organization, and "you" refers to that organization.
 using the Software. In addition, the Software asks each User, when they first
 sign in and again whenever the version of this Agreement changes, to confirm
 that they have read and agree to it, and a User who does not agree cannot use
-the Software. Where the Software has no individual user identity, an
+the Software. Where the Software has no individual user accounts, an
 administrator accepts on behalf of the installation. If you do not agree, do
 not install or use the Software.
 
@@ -27,7 +27,7 @@ at your direction (Section 9.3).**
 
 - **"Software"** means RST AI Copilot for Prometheus in object-code form as
   delivered by Reallysec, including container images, deployment files,
-  compiled feature modules, documentation, content packs, and any updates
+  compiled feature modules, documentation, Content Packs, and any updates
   Reallysec provides. The Software is a network-operations assistant that reads
   from the Prometheus, Alertmanager and Grafana systems you connect it to and,
   at your direction, writes alert rules and silences to them.
@@ -129,11 +129,11 @@ own terms, which govern your use of that component. Nothing in this Agreement
 limits your rights under those licenses.
 
 Your Prometheus, Alertmanager and Grafana systems, your exporters, your
-Language-Model Providers, and the notification, document and audit-forwarding
-services you connect to the Software are not part of the Software. You obtain
-them under your own agreements with their providers. Reallysec does not control
-them and is not responsible for their availability, security, content, or
-handling of data you send to them.
+Language-Model Providers, your identity provider, and the notification, document
+and audit-forwarding services you connect to the Software are not part of the
+Software. You obtain them under your own agreements with their providers.
+Reallysec does not control them and is not responsible for their availability,
+security, content, or handling of data you send to them.
 
 ## 6. Data and Privacy
 
@@ -146,41 +146,46 @@ support access under Section 6.6.
 
 ### 6.2 What the Software sends outside your environment
 
-Apart from destinations you configure yourself (such as your Prometheus,
-Alertmanager and Grafana, Language-Model Providers, notification channels and
-audit-forwarding targets), the Software sends data outside your environment
-only as listed here:
+Apart from destinations configured in the Software (such as your Prometheus,
+Alertmanager and Grafana, Language-Model Providers, your identity provider,
+notification channels and audit-forwarding targets), the Software sends data
+outside your environment only as listed here:
 
 - **License service.** When a License is activated online, and afterwards about
-  once every twenty-four (24) hours while it remains active (retried about
-  every five minutes after a failed attempt), the Software sends Reallysec's
-  license service (license.reallysec.com) the license identifier, the product
-  identifier and version, a randomly generated installation identifier, the
-  host fingerprint (a hash derived from machine identifiers), a timestamp, and
-  a random one-time value used to verify the reply. When its license session
-  is due for renewal, the Software sends the license identifier, the product
-  identifier and version, and the host fingerprint. The license service's
-  replies also tell the Software whether the License has been revoked; the
-  Software makes no other request for this. Without a License, the Software
-  does not contact the license service. Offline activation, where your Edition
-  includes it, does not contact the license service.
-- **Verification-failure report.** If a downloaded release or Content Pack fails
-  signature or checksum verification on an installation with an online-activated
-  License, the Software sends the license service the license identifier, the
-  product identifier, the version concerned, if known, and the reason for the
-  failure.
-- **Update checks.** About once a day, and again when an administrator chooses
-  to download an update, the Software downloads public release and Content Pack
-  files from GitHub Releases, or from a mirror you configure. This applies to
-  every Edition, including the Community Edition. These requests send no
-  customer data beyond what any HTTP request carries. An installation activated
-  offline does not check for updates.
+  once every twenty-four (24) hours (at most every forty-eight (48) hours) while
+  it remains active, retrying about every five (5) minutes after a failed
+  attempt, the Software sends Reallysec's license service
+  (license.reallysec.com) the license identifier, the product identifier and
+  version, a randomly generated installation identifier, the host fingerprint
+  (a hash derived from machine identifiers; the identifiers themselves are not
+  sent), a timestamp, and a random one-time value used to verify the reply. It
+  sends nothing about your Prometheus, Alertmanager or Grafana systems.
+  Shortly before the session issued at activation expires, the Software renews
+  it by sending the license identifier, product identifier and version, and
+  host fingerprint. The license service's replies also tell the Software
+  whether the License has been revoked; the Software makes no other request
+  for this. Without a License, the Software does not contact the license
+  service. Offline activation, where your Edition includes it, does not contact
+  the license service.
+- **Verification-failure report.** If a downloaded release or Content Pack
+  fails signature or checksum verification on an installation with an
+  online-activated License, the Software sends the license service the license
+  identifier, the product identifier, the version concerned, if known, and the
+  reason for the failure.
+- **Update checks.** When the Software starts, about once every twenty-four (24)
+  hours afterwards, and when an administrator checks for or downloads an
+  update, the Software asks GitHub Releases, or a mirror you configure, for the
+  latest public release and Content Pack, downloads newer Content Pack files
+  from it, and downloads release files from it when an administrator chooses
+  to. This applies to every Edition, including the Community Edition. These
+  requests send no customer data beyond what any HTTP request carries. An
+  installation activated offline does not check for updates.
 - **Language models.** The Software sends prompts and query results, which may
   include portions of Your Data, to the language-model and embedding endpoints
-  you configure, subject to the field masking settings you select, and to no
-  other destination. The Software has no built-in endpoint: until you configure
-  one, it sends nothing to any Language-Model Provider. Reallysec does not
-  receive that data.
+  configured in the Software, subject to the field masking settings you select,
+  and to no other destination. The Software has no built-in endpoint: until you
+  configure one, it sends nothing to any Language-Model Provider. Reallysec does
+  not receive that data.
 
 The license service also receives the IP address from which each request
 comes, as any internet service does. Nothing sent to Reallysec or to GitHub
@@ -213,15 +218,15 @@ personal information protection and cross-border data transfer rules.**
 ### 6.5 Cross-border transfers
 
 **You decide where Your Data goes. If a Language-Model Provider, notification
-channel or other destination you configure is outside mainland China, you are
-responsible for any security assessment, standard contract, certification,
-consent or other requirement that applies to sending data to it.** Reallysec
-operates the license service and hosts it in the Hong Kong Special
-Administrative Region, outside mainland China, and GitHub
-Releases is operated by GitHub outside mainland China. Only the data listed in
-Section 6.2 is sent to them. An installation without a License or activated
-offline sends nothing to the license service, and an installation activated
-offline does not contact GitHub Releases.
+channel or other destination configured in the Software is outside mainland
+China, you are responsible for any security assessment, standard contract,
+certification, consent or other requirement that applies to sending data to
+it.** Reallysec operates the license service in the Hong Kong Special
+Administrative Region of China (outside mainland China), and GitHub Releases is
+operated by GitHub outside mainland China. Only the data listed in Section 6.2
+is sent to them. An installation without a License or activated offline sends
+nothing to the license service, and an installation activated offline does not
+contact GitHub Releases.
 
 ### 6.6 Support access
 
@@ -238,14 +243,10 @@ data processing agreement with you that sets out these obligations.
 ## 7. License Checks, Updates, Support, and Preview Features
 
 **A paid or trial License is checked when it is activated and, for online
-activation, at each heartbeat under Section 6.2. If the License expires or is
-revoked, the features and User count beyond the Community Edition stop and the
-Software continues as the Community Edition. If the online checks of an
-online-activated License keep failing beyond the grace period described in the
-Documentation, the Software suspends its features, apart from signing in,
-license management, settings and viewing the records it already holds, until a
-check succeeds again; an administrator can instead deactivate the License and
-continue with the Community Edition. Your Data is not deleted.**
+activation, at each heartbeat under Section 6.2. If the License is revoked, if
+it has been expired for more than seven (7) days, or if online checks keep
+failing beyond the grace period described in the Documentation, the features and User count beyond the Community Edition stop
+and the Software continues as the Community Edition. Your Data is not deleted.**
 
 Releases and Content Packs are signed by Reallysec, and the Software rejects
 any that fail signature or checksum verification. A new release is downloaded
@@ -421,7 +422,9 @@ Reallysec may update this Agreement. Each version of the Software is delivered
 with the Agreement that applies to it, and the version number and effective
 date appear at the top. When the version changes, the Software asks each User
 to accept the new version as described at the beginning of this Agreement. For
-a paid License, the Agreement in effect when your License term starts applies
+a paid License, confirming a new version during your License term does not
+change which version applies to that term. For a paid License, the Agreement
+in effect when your License term starts applies
 until that term ends, and an updated Agreement applies from your next renewal.
 For the Community Edition and trials, an updated Agreement applies when you
 install, or upgrade to, a version of the Software that includes it.
@@ -495,7 +498,7 @@ Contact: https://reallysec.com
 
 # RST AI Copilot for Prometheus 最终用户许可协议
 
-版本 1.1 · 生效日期 2026-10-06
+版本 2.0 · 生效日期 2026-11-24
 
 本《最终用户许可协议》（「本协议」）由安徽斯普朗克信息技术有限公司（Anhui
 Reallysec Information Technology Ltd.，「版权人」）与安装或使用本软件的个人
@@ -504,7 +507,7 @@ Reallysec Information Technology Ltd.，「版权人」）与安装或使用本�
 
 **接受方式。** 您安装、激活或使用本软件，即表示接受本协议。此外，每位用户首次
 登录时，以及本协议版本变更后再次登录时，本软件均会请其确认已阅读并同意本协议；
-不同意的用户无法使用本软件。本软件没有单独用户身份时，由管理员代表该安装实例
+不同意的用户无法使用本软件。本软件没有单独用户账号时，由管理员代表该安装实例
 接受。如不同意，请勿安装或使用本软件。
 
 **请您特别注意本协议中以加粗方式标示的条款。这些条款限制版权人的担保、赔偿及
@@ -591,10 +594,10 @@ Reallysec Information Technology Ltd.，「版权人」）与安装或使用本�
 各组件依据其各自的条款授权，您对该组件的使用受该条款约束。本协议不限制您在
 该等许可项下享有的权利。
 
-您的 Prometheus、Alertmanager 和 Grafana、各类采集器（exporter）、大模型服务商以及
-您接入本软件的通知、文档及审计转发服务均不属于本软件。您依据与其提供方之间的协议
-取得该等服务。版权人不控制该等服务，亦不对其可用性、安全性、内容或其对您所发送
-数据的处理负责。
+您的 Prometheus、Alertmanager 和 Grafana、各类采集器（exporter）、大模型服务商、
+身份提供方以及您接入本软件的通知、文档及审计转发服务均不属于本软件。您依据与其
+提供方之间的协议取得该等服务。版权人不控制该等服务，亦不对其可用性、安全性、内容
+或其对您所发送数据的处理负责。
 
 ## 六、数据与隐私
 
@@ -606,24 +609,28 @@ Reallysec Information Technology Ltd.，「版权人」）与安装或使用本�
 
 ### （二）本软件向您的环境之外发送的数据
 
-除您自行配置的目的地（例如您的 Prometheus、Alertmanager 和 Grafana、大模型服务商、
-通知渠道及审计转发目标）外，本软件仅在下列情形向您的环境之外发送数据：
+除本软件中配置的目的地（例如您的 Prometheus、Alertmanager 和 Grafana、大模型
+服务商、身份提供方、通知渠道及审计转发目标）外，本软件仅在下列情形向您的环境之外
+发送数据：
 
 - **许可服务。** 在线激活许可时，以及此后许可有效期间大约每二十四（24）小时
-  一次（某次失败后大约每五分钟重试），本软件向版权人的许可服务
-  （license.reallysec.com）发送许可标识、产品标识及版本、随机生成的安装标识、主机
-  指纹（由机器标识生成的哈希值）、时间戳，以及用于校验答复的一次性随机值。许可会话
-  需要续期时，本软件发送许可标识、产品标识及版本和主机指纹。许可是否已被吊销，由
-  许可服务在上述答复中告知，本软件不为此另行发送请求。未使用许可时，本软件不联系
-  许可服务。您的版本包含离线激活时，离线激活不联系许可服务。
-- **校验失败报告。** 在线激活许可的安装实例下载的版本或内容包未通过签名或校验和
-  验证时，本软件向许可服务发送许可标识、产品标识、相关版本（如已知）及失败原因。
-- **更新检查。** 本软件大约每天一次，以及管理员选择下载更新时，从 GitHub Releases
-  或您配置的镜像下载公开的版本和内容包文件。所有版本（包括社区版）均如此。该等
-  请求除普通 HTTP 请求本身携带的信息外，不发送任何客户数据。离线激活的安装实例
-  不检查更新。
+  一次（至多每四十八（48）小时一次；失败后大约每五（5）分钟重试），本软件向
+  版权人的许可服务（license.reallysec.com）发送许可标识、产品标识及版本、随机
+  生成的安装标识、主机指纹（由机器标识生成的哈希值，不发送机器标识本身）、时间戳，
+  以及用于校验回复的一次性随机值，不发送有关您的 Prometheus、Alertmanager 或
+  Grafana 的任何信息。激活时签发的会话即将到期时，本软件发送许可标识、产品标识及
+  版本和主机指纹以续期该会话。许可服务的回复同时告知本软件许可是否已被吊销，本软件
+  不为此另行发出请求。未使用许可时，本软件不联系许可服务。您的版本包含离线激活时，
+  离线激活不联系许可服务。
+- **校验失败报告。** 在线激活许可的安装实例所下载的版本或内容包未通过签名或校验
+  和验证时，本软件向许可服务发送许可标识、产品标识、所涉版本（如已知）及失败原因。
+- **更新检查。** 本软件启动时、此后大约每二十四（24）小时一次以及管理员检查或下载
+  更新时，本软件向 GitHub Releases 或您配置的镜像查询最新的公开版本和内容包，从中
+  下载较新的内容包文件，并在管理员选择时从中下载版本文件。所有版本（包括社区版）均
+  如此。该等请求除普通 HTTP 请求本身携带的信息外，不发送任何客户数据。离线激活的
+  安装实例不检查更新。
 - **大模型。** 本软件依据您选择的字段脱敏设置，将提示词和查询结果（可能包含您的
-  数据的一部分）发送至您配置的大模型及向量化端点，不发送至任何其他目的地。本软件
+  数据的一部分）发送至本软件中配置的大模型及向量化端点，不发送至任何其他目的地。本软件
   没有内置端点：在您配置之前，不向任何大模型服务商发送数据。版权人不接收该等数据。
 
 与任何互联网服务一样，许可服务也会收到每次请求的来源 IP 地址。依本条发送至
@@ -649,11 +656,12 @@ Reallysec Information Technology Ltd.，「版权人」）与安装或使用本�
 
 ### （五）数据出境
 
-**您的数据发送至何处由您决定。您配置的大模型服务商、通知渠道或其他目的地位于中国
-大陆境外的，向其发送数据所适用的安全评估、标准合同、认证、个人同意或其他要求，由您
-负责履行。** 许可服务由版权人运营，部署在中国香港特别行政区（中国大陆境外）；
-GitHub Releases 由 GitHub 在中国大陆境外运营。向其发送的数据仅限于本条第（二）款所列数据。未使用许可或离线激活
-的安装实例不向许可服务发送任何数据，离线激活的安装实例也不访问 GitHub Releases。
+**您的数据发送至何处由您决定。本软件中配置的大模型服务商、通知渠道或其他目的地
+位于中国境外的，向其发送数据所适用的安全评估、标准合同、认证、个人同意或其他
+要求，由您负责履行。** 许可服务由版权人运营，部署在中国香港特别行政区（中国大陆
+境外）；GitHub Releases 由 GitHub 在中国境外运营。向其发送的数据仅限于本条第（二）款
+所列数据。未使用许可或离线激活的安装实例不向许可服务发送任何数据，离线激活的安装
+实例不访问 GitHub Releases。
 
 ### （六）支持访问
 
@@ -666,10 +674,9 @@ GitHub Releases 由 GitHub 在中国大陆境外运营。向其发送的数据�
 ## 七、许可校验、更新、支持与预览功能
 
 **付费许可或试用许可在激活时接受校验；在线激活的，此后还会在依第六条第（二）款
-进行的每次心跳时校验。许可到期或被吊销的，超出社区版的功能及用户数停止生效，本软件
-按社区版继续运行。在线激活的许可在线校验持续失败超过文档所述宽限期的，本软件暂停除
-登录、许可管理、设置及查看已保存记录以外的功能，直至校验再次成功；管理员也可以停用
-该许可，改按社区版继续使用。您的数据不会被删除。**
+进行的每次心跳时校验。许可被吊销、到期已超过七（7）日，或在线校验持续失败超过
+文档所述宽限期的，
+超出社区版的功能及用户数停止生效，本软件按社区版继续运行。您的数据不会被删除。**
 
 版本和内容包均经版权人签名，未通过签名或校验和验证的，本软件予以拒绝。新版本仅在
 管理员选择时下载和安装。默认情况下，检查更新时发现的较新内容包通过验证后自动生效。
@@ -792,7 +799,8 @@ GitHub Releases 由 GitHub 在中国大陆境外运营。向其发送的数据�
 
 版权人可更新本协议。本软件的每个版本均随附适用于该版本的协议，版本号及生效日期
 载于协议开头。协议版本变更时，本软件将按本协议开头所述方式请每位用户接受新版本。
-对于付费许可，许可期限开始时有效的协议适用至该期限届满，更新后的协议自您下次续订
+对于付费许可，在许可期限内确认新版本不改变该期限所适用的协议版本。对于付费许可，
+许可期限开始时有效的协议适用至该期限届满，更新后的协议自您下次续订
 时起适用。对于社区版及试用，更新后的协议自您安装或升级至包含该协议的本软件版本时
 起适用。
 

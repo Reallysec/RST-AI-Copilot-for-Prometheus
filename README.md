@@ -47,7 +47,7 @@ With the delivery bundle:
 ```bash
 sha256sum -c RST-AI-Copilot-for-Prometheus-<version>.tar.gz.sha256
 tar xzf RST-AI-Copilot-for-Prometheus-<version>.tar.gz
-cd RST-AI-Copilot-for-Prometheus-<version> && ./deploy.sh
+cd RST-AI-Copilot-for-Prometheus-<version> && bash ./deploy.sh
 ```
 
 `deploy.sh` loads the images, generates secrets and the host fingerprint, asks for the model endpoint and the

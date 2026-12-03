@@ -71,7 +71,7 @@ docker compose -f docker-compose.prod.yml up -d --force-recreate gateway caddy
   新版本启动时会自动补上缺的迁移，旧版本读不了新表结构。
 
 **换机恢复**（指纹跟着 `state/` 走，License 不用重新激活）：在新主机把**同版本**交付包解压到
-`/opt/rst-ai-copilot-for-prometheus` → `bash scripts/restore.sh host-files-XXXX.tar.gz` → `./deploy.sh` 选
+`/opt/rst-ai-copilot-for-prometheus` → `bash scripts/restore.sh host-files-XXXX.tar.gz` → `bash ./deploy.sh` 选
 「保留现有 .env」（会起好 PostgreSQL 和网关）→
 `bash scripts/restore.sh gateway-state-XXXX.tar.gz postgres-XXXX.dump caddy-data-XXXX.tar.gz` → 按上面重建容器。
 旧主机上的同一份 `state/` 不要再同时运行。

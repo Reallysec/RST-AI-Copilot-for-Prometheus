@@ -122,7 +122,7 @@ docker version && docker compose version
 ```bash
 sudo mkdir -p /opt/rst-ai-copilot-for-prometheus
 sudo tar xzf RST-AI-Copilot-for-Prometheus-<版本>.tar.gz -C /opt/rst-ai-copilot-for-prometheus --strip-components=1
-cd /opt/rst-ai-copilot-for-prometheus && sudo ./deploy.sh
+cd /opt/rst-ai-copilot-for-prometheus && sudo bash ./deploy.sh
 ```
 
 `deploy.sh` 交互引导（提示中英双语）：
@@ -299,6 +299,9 @@ docker compose -f docker-compose.prod.yml up -d gateway
 `.env` 里设 `OIDC_ISSUER_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`、`OAUTH2_PROXY_REDIRECT_URL`、
 `OAUTH2_PROXY_COOKIE_SECRET`（`openssl rand -base64 32`）、`OAUTH2_PROXY_COOKIE_SECURE=true`、
 `OAUTH2_PROXY_REVERSE_PROXY=true`、`OAUTH2_PROXY_SKIP_OIDC_DISCOVERY=false`（`deploy.sh` 会全部写好）。
+退出登录会先清掉 oauth2-proxy 的 cookie，再结束 IdP 会话，否则下次打开会直接登录回来。为此要设
+`OIDC_LOGOUT_URL`（IdP 的 end-session 地址；Keycloak 不用设），并把 IdP 的主机（带端口时写 `主机:端口`）
+加进 `OAUTH2_PROXY_WHITELIST_DOMAINS`，和站点地址用逗号隔开。`deploy.sh` 会从 IdP 的 discovery 文档读出这两项。
 SSO 栈同样自带 `pgvector/pgvector:pg16`，用同一套 `RST_DB_URL`。
 
 compose 里的 `--profile bundled-idp`（Keycloak + OpenLDAP）**只是演示 / 测试夹具**，只监听 `127.0.0.1`，
@@ -358,8 +361,8 @@ PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里�
    `./release/staging`。
 2. **主机侧**（安装）：
    ```bash
-   ./deploy/rst-update.sh              # 载暂存镜像 → 切 GATEWAY_IMAGE_TAG → 健康探测
-   ./deploy/rst-update.sh --rollback   # 回上一版
+   bash deploy/rst-update.sh           # 载暂存镜像 → 切 GATEWAY_IMAGE_TAG → 健康探测
+   bash deploy/rst-update.sh --rollback # 回上一版
    ```
    `/healthz` 连续 3 次 200 才算成功，否则**自动回滚**。脚本会把交付包里的 compose 文件和 Caddyfile 一并换成新版
    （旧文件留作 `*.bak`，回滚时自动放回），`.env` 和 `./certs` 不动。
@@ -399,7 +402,7 @@ PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里�
 | 告警页为空 | Alertmanager URL 和认证；Alertmanager 自己是否有活动告警 |
 | 通知发不出 | 「通知」页看投递记录里的错误；出站到渠道域名是否放通；修好后点「重投」 |
 | 激活报“无法连接 license 服务器” | 出站到 `license.reallysec.com:443` 是否放通；离线主机走离线激活（§10） |
-| 更新后异常 | `./deploy/rst-update.sh --rollback` 回滚 |
+| 更新后异常 | `bash deploy/rst-update.sh --rollback` 回滚 |
 | license 突然失效 | 是否重建过 `state/machine-id` / `state/server_guid`？ |
 
 ---
@@ -412,7 +415,7 @@ PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里�
 cd /opt/rst-ai-copilot-for-prometheus
 # SSO 部署把文件换成 docker-compose.sso.yml
 
-# A. 停止并删除容器，保留数据卷（以后在同目录重新 ./deploy.sh 可原样恢复）
+# A. 停止并删除容器，保留数据卷（以后在同目录重新 bash ./deploy.sh 可原样恢复）
 docker compose -f docker-compose.prod.yml down
 
 # B. 连数据卷一起删：网关状态、数据库、Caddy 证书全部丢失，不可恢复
