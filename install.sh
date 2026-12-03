@@ -21,8 +21,9 @@ set -euo pipefail
 
 PRODUCT="RST AI Copilot for Prometheus"
 STEM="RST-AI-Copilot-for-Prometheus"                     # archive: <STEM>-<version>.tar.gz
-# Releases before the 0.2.0 rename are archived as <LEGACY_STEM>-<version>.tar.gz. The
-# signed manifest pins only the sha256, so those archives verify as they are.
+# Releases before the 0.2.0 rename: their archives were renamed to <STEM>-<version>.tar.gz
+# on GitHub (same bytes, so the signed sha256 still matches) but still unpack into
+# <LEGACY_STEM>-<version>/.
 LEGACY_STEM="RST-Prometheus-AI-Copilot"
 LEGACY_STEM_BEFORE="${RST_LEGACY_STEM_BEFORE:-0.2.0}"  # overridable for the tests
 GH_REPO="reallysec/RST-AI-Copilot-for-Prometheus"
@@ -199,7 +200,8 @@ get_from() {  # github|cn
   verify_token "$V"
   base="$(dl_base "$1" "$V")"
   ARCHIVE="$STEM-$V.tar.gz"
-  newer "$LEGACY_STEM_BEFORE" "$V" && ARCHIVE="$LEGACY_STEM-$V.tar.gz"
+  TOPDIR="$STEM-$V"
+  newer "$LEGACY_STEM_BEFORE" "$V" && TOPDIR="$LEGACY_STEM-$V"
   say "== $PRODUCT $V: signed manifest OK; downloading from $base"
   # No .sha256 download: it comes from the same host as the archive, so it proves
   # nothing the signed sha256 doesn't.
@@ -223,7 +225,7 @@ fetch_bundle() {
 
 if [ "$DOWNLOAD_ONLY" = 1 ]; then
   fetch_bundle
-  say "== saved $PWD/$ARCHIVE; on the target host: tar xzf $ARCHIVE && cd ${ARCHIVE%.tar.gz} && ./deploy.sh"
+  say "== saved $PWD/$ARCHIVE; on the target host: tar xzf $ARCHIVE && cd $TOPDIR && ./deploy.sh"
   exit 0
 fi
 
