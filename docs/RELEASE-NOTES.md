@@ -26,6 +26,22 @@ customers: everything in the section is public on the website.
 
 ---
 
+## 0.2.7 — 2026-12-04
+
+Summary: dates and numbers follow the UI language instead of the browser's
+
+- **Dates and numbers follow the UI language**: they were formatted in the browser's language, so the Chinese UI in an
+  English browser showed dates such as `12/4/2026, 1:05:00 AM`, and the English UI in a Chinese browser showed
+  Chinese-style dates. Times on the Audit, Inventory, Reports, Triage, Silences and realtime alert pages, chart axes
+  and counts now use the language chosen in the UI.
+
+<!-- zh -->
+摘要：日期和数字跟随界面语言显示，不再跟随浏览器语言
+
+- **日期和数字跟随界面语言**：之前按浏览器语言格式化，中文界面配英文浏览器时日期会显示成 `12/4/2026, 1:05:00 AM`，
+  英文界面配中文浏览器时则显示成中文格式。现在审计、设备台账、报表、告警研判、静默、实时告警等页面的时间，
+  以及图表坐标轴和计数，都按界面里选择的语言显示。
+
 ## 0.2.6 — 2026-12-04
 
 Summary: the one-line install works again, and Sign out ends the single sign-on session
