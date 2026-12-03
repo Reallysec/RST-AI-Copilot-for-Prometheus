@@ -6,6 +6,31 @@ delivery archive is named after.
 
 ---
 
+## 0.2.5 — 2026-12-03
+
+- **Built-in runbooks are in the image**: every image up to 0.2.4 shipped without the network runbooks, so the
+  content pack on the Runbooks page had nothing to import and investigations and triage never cited a runbook.
+  After upgrading, an admin opens **Runbooks** and clicks **Import** on *Built-in network runbooks (content pack)*.
+- **Investigations look at how a port got there**: investigating an alert on a port now also fetches that port's
+  receive power and input error rate over the three hours before the alert, so the conclusion and its timeline can
+  say when an optic started to fade or errors started to rise before the link dropped. The timeline is shown with the
+  conclusion, not folded away. Receive-power trends leave out the readings a port reports once it has no light
+  (≤ -30 dBm), which made a port that had just gone dark look like a steep decline. Investigations started from batch
+  triage look back from the investigated device's own first alert.
+- **An open investigation stays put**: on the realtime alerts page, newly pushed alerts restarted an investigation
+  that was already open and threw away its result.
+- **Fixes**: result-explanation records in Analysis records open with their content (they opened empty); alerts from
+  the network rule pack show their Chinese summary and description in the Chinese UI; copying a device name in a
+  triage cluster ticks only that row and says so when the browser blocks the clipboard; rejecting an alert rule,
+  deleting a failed case and deactivating a license now ask for confirmation; when the audit log is off, the Audit
+  page links straight to its switch under Notifications → Audit; the Audit page's time range applies as soon as it is
+  picked.
+- **Less text, same controls**: pages carry less helper text (explanations moved behind the ? icon next to a title) and
+  keep rarely changed settings under **Advanced**. Things that moved: on Inventory, *Add*, *Import* and *Export* are
+  under the **⋯** button next to *Discover*; saved alert views are under **Views** in the alert filter bar; on the
+  License page, pasting a new key is behind **Replace or renew**; scheduled report delivery on the Reports page is
+  collapsed under its title.
+
 ## 0.2.4 — 2026-11-23
 
 - **Installing an older version works again**: `install.sh --version 0.1.x` failed with a 404, because releases
