@@ -68,7 +68,7 @@
 | 大模型端点（如 `ark.cn-beijing.volces.com`） | 443 | 推理 + 向量化 | ✅ |
 | `license.reallysec.com` | 443 | 激活 + 心跳（有许可时；离线许可不需要） | 有许可时 |
 | 通知渠道（`open.feishu.cn`、`oapi.dingtalk.com`、`qyapi.weixin.qq.com`、SMTP、自定义 Webhook） | 443 / 25 / 465 / 587 | 投递调查结论和日报周报 | 用通知时 |
-| `github.com`、`release-assets.githubusercontent.com` | 443 | 在线更新：每天检查新版本、下载交付包 | 用在线更新时 |
+| `github.com`、`release-assets.githubusercontent.com` | 443 | 在线更新：每天检查新版本、下载交付包（`.env` 设 `RST_UPDATE_CHECK=0` 则完全不连） | 用在线更新时 |
 
 Grafana 不在出站表里：网关只拼 Grafana 的浏览器链接，不调它的 API。
 
@@ -136,8 +136,8 @@ cd /opt/rst-ai-copilot-for-prometheus && sudo bash ./deploy.sh
    - Alertmanager URL，认证同上；
    - Grafana URL（浏览器能打开的地址）和 Prometheus 数据源 UID（默认 `prometheus`）。Grafana 没有认证项：
      网关只生成跳转链接，跳过去用的是运维自己的 Grafana 登录态。
-6. 填**访问域名或 IP**；网关自带登录时**设定 `admin` 的口令**（至少 8 位，写成 `RST_ADMIN_PASSWORD_HASH`）；
-   SSO 时填 OIDC issuer / client id / client secret。
+6. 填**访问域名或 IP**，**设定 `admin` 的口令**（至少 8 位，写成 `RST_ADMIN_PASSWORD_HASH`）；
+   SSO 时再填 OIDC issuer / client id / client secret。SSO 部署平时用不到这个口令，许可失效时要用它登录。
 7. 自动生成内部密钥（网关共享密钥、管理 token、PostgreSQL 口令）→ 确认 → 写 `.env`（权限 600）。
 8. `docker compose -f docker-compose.prod.yml up -d`，等全部 healthy，打印访问地址和后续步骤。
 
@@ -304,6 +304,11 @@ docker compose -f docker-compose.prod.yml up -d gateway
 加进 `OAUTH2_PROXY_WHITELIST_DOMAINS`，和站点地址用逗号隔开。`deploy.sh` 会从 IdP 的 discovery 文档读出这两项。
 SSO 栈同样自带 `pgvector/pgvector:pg16`，用同一套 `RST_DB_URL`。
 
+**许可失效时**：SSO 自动停用，网关改回密码登录。IdP 登录后会再出现网关的登录页，用本地管理员
+`admin` 和部署时设的口令登录，激活新许可后 SSO 恢复。0.2.8 之前装的 SSO 部署没有设这个口令：在 `.env` 加上
+`RST_ADMIN_PASSWORD_HASH`（生成方法见 §11，`$` 要双写），然后 `docker compose -f docker-compose.sso.yml up -d`，
+网关启动时会把还是出厂口令的 `admin` 账号改成它。
+
 compose 里的 `--profile bundled-idp`（Keycloak + OpenLDAP）**只是演示 / 测试夹具**，只监听 `127.0.0.1`，
 启动前必须在 `.env` 设 `KEYCLOAK_ADMIN_PASSWORD`。生产不要启用。
 
@@ -372,6 +377,9 @@ PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里�
 **内容包**：每天的更新检查发现较新的签名内容包时，默认验签后自动启用。不想自动切换就在 `.env` 设
 `RST_CONTENT_AUTO_APPLY=0`：新内容包只保存，管理员用 `POST /api/admin/content/rollback/<版本>` 启用（也可切回较早版本），
 `GET /api/admin/content/status` 查看已保存的版本。
+
+**完全不联网检查**：`.env` 设 `RST_UPDATE_CHECK=0`，网关不再联系更新源（程序版本和内容包都不查），设置页的
+「检查更新」按钮停用。升级改用换包升级。
 
 ---
 

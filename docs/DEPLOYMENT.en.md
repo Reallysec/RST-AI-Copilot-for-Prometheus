@@ -72,7 +72,7 @@ Containers: `rst-ai-copilot-for-prometheus-gateway`, `rst-ai-copilot-for-prometh
 | model endpoint (e.g. `ark.cn-beijing.volces.com`) | 443 | inference and embeddings | ✅ |
 | `license.reallysec.com` | 443 | activation and heartbeat (with a license; not with an offline license) | with a license |
 | notification channels (`open.feishu.cn`, `oapi.dingtalk.com`, `qyapi.weixin.qq.com`, SMTP, your webhook) | 443 / 25 / 465 / 587 | deliver investigation conclusions and reports | when used |
-| `github.com`, `release-assets.githubusercontent.com` | 443 | online update: daily version check, bundle download | when used |
+| `github.com`, `release-assets.githubusercontent.com` | 443 | online update: daily version check, bundle download (never with `RST_UPDATE_CHECK=0`) | when used |
 
 Grafana is not in the outbound list: the gateway only builds browser links to it and never calls its API.
 
@@ -145,8 +145,9 @@ cd /opt/rst-ai-copilot-for-prometheus && sudo bash ./deploy.sh
    - Alertmanager URL, same auth choices;
    - Grafana URL (as the browser reaches it) and the UID of its Prometheus data source (default `prometheus`).
      Grafana has no auth question: the gateway only builds links, and the operator's own Grafana session opens them.
-6. **Access host name or IP**; with the built-in login, the **`admin` password** (8+ characters, stored as
-   `RST_ADMIN_PASSWORD_HASH`); with SSO, the OIDC issuer, client id and client secret.
+6. **Access host name or IP** and the **`admin` password** (8+ characters, stored as
+   `RST_ADMIN_PASSWORD_HASH`); with SSO, also the OIDC issuer, client id and client secret. An SSO install does
+   not use that password day to day; it is how you sign in if the licence lapses.
 7. Generates the internal secrets (gateway shared secret, admin token, PostgreSQL password), asks for confirmation
    and writes `.env` (mode 600).
 8. `docker compose -f docker-compose.prod.yml up -d`, waits for every service to be healthy and prints the URL and
@@ -334,6 +335,12 @@ in. For that, set `OIDC_LOGOUT_URL` (the IdP's end-session URL; not needed for K
 `deploy.sh` reads both from the IdP's discovery document.
 The SSO stack bundles the same `pgvector/pgvector:pg16` with the same `RST_DB_URL`.
 
+**If the licence lapses**, SSO turns off and the gateway falls back to password login: after the IdP login the
+gateway's own sign-in page appears. Sign in as `admin` with the password set during deployment, activate a new
+licence, and SSO comes back. SSO installs from before 0.2.8 never set that password: add `RST_ADMIN_PASSWORD_HASH`
+to `.env` (see §11 for how to generate it; double every `$`), then `docker compose -f docker-compose.sso.yml up -d`.
+On start the gateway moves an `admin` account still on the factory password to it.
+
 The `--profile bundled-idp` services (Keycloak + OpenLDAP) are **a demo / test fixture only**: they listen on
 `127.0.0.1` and refuse to start without `KEYCLOAK_ADMIN_PASSWORD`. Do not use them in production.
 
@@ -410,6 +417,9 @@ the schema.
 default. To decide yourself, set `RST_CONTENT_AUTO_APPLY=0` in `.env`: new packs are only stored, and an administrator
 activates one with `POST /api/admin/content/rollback/<version>` (which also returns to an earlier pack);
 `GET /api/admin/content/status` lists the stored versions.
+
+**No update checks at all**: set `RST_UPDATE_CHECK=0` in `.env` and the gateway never contacts the update sources
+(neither releases nor content packs); the settings page disables "Check now". Upgrade with a new bundle instead.
 
 ---
 

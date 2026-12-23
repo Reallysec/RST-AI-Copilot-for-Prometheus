@@ -26,6 +26,43 @@ customers: everything in the section is public on the website.
 
 ---
 
+## 0.2.8 — 2026-12-24
+
+Summary: install this version before any later one; SSO sign-in recovers when a license lapses, plus security fixes
+
+**Install 0.2.8 before any later version.** Releases after 0.2.8 are signed with a new key, kept apart from the
+license key, and 0.2.8 is the first version that accepts it. From 0.2.7 or earlier, online update to a later release
+fails the signature check until 0.2.8 is installed. Licenses are not affected; there is nothing to reactivate.
+
+- **A lapsed license no longer locks out single sign-on installs**: with `RST_SSO_ENFORCE` on, everyone got a 401
+  once the license lapsed. The gateway now falls back to password login. SSO installs from before 0.2.8 never set a
+  local administrator password: set `RST_ADMIN_PASSWORD_HASH` in `.env` now (see the deployment guide).
+- **Turn off update checks**: with `RST_UPDATE_CHECK=0` in `.env` the gateway never contacts the update sources.
+- **Security fixes**: the factory password is refused from remote hosts in every case; a user name sent in a request
+  header is ignored while password login is on; pointing a data source or the audit webhook at another host requires
+  entering its credentials again; reports no longer load images from links; the audit CSV export escapes formulas; the
+  bundled root certificates are updated, dropping ones whose issuing keys were compromised.
+- **Conversations**: the conversation list is one list grouped by Today and Earlier, without the *Pinned* tab. The copy,
+  like and dislike buttons under a reply did nothing and are gone; feedback stays on the answer card. Starting a new
+  conversation clears a question you typed but did not send.
+- **Charts**: the *warning* segment of the severity donut was drawn black.
+
+<!-- zh -->
+摘要：升级到后续版本前请先装这一版；许可失效时单点登录可恢复登录，并包含安全修复
+
+**升级到后续版本前，请先安装 0.2.8。** 0.2.8 之后的版本改用新的签名密钥，与许可证密钥分开，0.2.8 是第一个认得新密钥的版本。
+0.2.7 及更早的版本要先装 0.2.8，否则在线更新到后续版本时签名校验会失败。许可证不受影响，不需要重新激活。
+
+- **许可失效不再锁死单点登录**：开启 `RST_SSO_ENFORCE` 后，许可一旦失效，所有人都会收到 401。现在网关会退回密码登录。
+  0.2.8 之前的 SSO 部署没有设置过本地管理员口令，请现在就在 `.env` 里设置 `RST_ADMIN_PASSWORD_HASH`（见部署指南）。
+- **可以关闭更新检查**：`.env` 设 `RST_UPDATE_CHECK=0` 后，网关不再联系更新源。
+- **安全修复**：任何情况下都拒绝用出厂口令远程登录；启用密码登录时忽略请求头里传来的用户名；把数据源或审计 webhook
+  改到另一台主机时，需要重新填写凭据；报表不再加载链接里的图片；审计日志导出 CSV 时转义公式；
+  更新内置根证书，移除签发密钥已泄露的证书。
+- **对话**：会话列表改为按「今天」「更早」分组的一个列表，不再有「已置顶」标签页。回复下方的复制、赞、踩按钮原本不起作用，
+  已移除；反馈仍在答案卡片上提交。新建会话时，会清空输入了但没发送的问题。
+- **图表**：告警级别环形图的「警告」部分之前显示成黑色，现已修复。
+
 ## 0.2.7 — 2026-12-04
 
 Summary: dates and numbers follow the UI language instead of the browser's
