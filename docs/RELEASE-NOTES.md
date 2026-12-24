@@ -26,6 +26,51 @@ customers: everything in the section is public on the website.
 
 ---
 
+## 0.2.9 — 2026-12-24
+
+Summary: a security release; every install should update. It also fixes errors on the License, alert, report and settings pages
+
+**Update every install.** From 0.2.7 or earlier, install 0.2.8 first. Do not run `rst-update.sh --rollback` on a host
+that is still on 0.2.8 or earlier.
+
+- **Errors on several pages**: in 0.2.8 the license status, alerts, report history and settings could answer with a
+  server error.
+- **Updater on the host**: `rst-update.sh` no longer trusts records in the directory the gateway can write to. Before,
+  an attacker who had already taken over the gateway container could have run commands on the host through a rollback.
+  Files in the archive belong to root when they are unpacked as root.
+- **What the model sees**: device names, and in some cases IP addresses, are now masked in batch triage, incident
+  reports, the platform check, query explanations and knowledge base lookups as well. In the *airgapped* masking mode
+  nothing is masked, as before.
+- **Stored credentials** no longer travel to a new address when a data source, model or embedding address is changed
+  without entering them again.
+- **Sign-in**: the limit on failed attempts can no longer be bypassed.
+- **Single sign-on installs**: stored credentials were unreadable after each restart, and online update did not work;
+  both do now. To update, run the install command again instead of the online update, then enter the stored credentials
+  (data sources, notification channels) once more. Rate limits and the audit log see each user's own address. New
+  installs make users outside every mapped group read-only; for existing installs we recommend adding
+  `RST_RBAC_DEFAULT_ROLE=viewer` to `.env`.
+- **Smaller changes**: very large query results (over 32 MiB) are refused with a hint; the device inventory export
+  escapes formulas; the API description pages are gone; model addresses are visible to administrators only; libraries
+  with known vulnerabilities are updated.
+
+<!-- zh -->
+摘要：安全修复版本，所有部署都应升级；同时修复许可、告警、报表和设置页面报错的问题
+
+**请升级所有部署。** 0.2.7 及更早的版本要先装 0.2.8。主机上还是 0.2.8 或更早版本时，请不要运行 `rst-update.sh --rollback`。
+
+- **多个页面报错**：0.2.8 的许可状态、告警、报表历史和设置页面可能返回服务器错误，现已修复。
+- **主机上的更新脚本**：`rst-update.sh` 不再相信网关可写目录里的记录。此前，如果攻击者已经控制了网关容器，
+  可以借回滚在主机上执行命令。以 root 解包时，交付包里的文件也统一归 root 所有。
+- **发给模型的内容**：批量研判、事件报告、平台体检、查询解读和知识库检索现在也会对设备名（部分场景还有 IP）脱敏。
+  「离线」脱敏模式和以前一样不做脱敏。
+- **已保存的凭据**：修改数据源、模型或向量化服务的地址而没有重填凭据时，旧凭据不会再发往新地址。
+- **登录**：失败次数限制不能再被绕过。
+- **单点登录部署**：此前每次重启后已保存的凭据都无法读取，在线更新也用不了，现在都已修复。这类部署请重新运行安装命令来升级，
+  不要用在线更新，升级后把已保存的凭据（数据源、通知渠道）重新填写一次。限流和审计日志现在能看到每个用户自己的地址。
+  新部署里，不属于任何已映射组的用户只读；老部署建议在 `.env` 里加上 `RST_RBAC_DEFAULT_ROLE=viewer`。
+- **其他**：超过 32 MiB 的查询结果会被拒绝并给出提示；设备台账导出会转义公式；去掉了 API 说明页面；
+  模型地址只有管理员能看到；更新了有已知漏洞的依赖库。
+
 ## 0.2.8 — 2026-12-24
 
 Summary: install this version before any later one; SSO sign-in recovers when a license lapses, plus security fixes

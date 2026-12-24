@@ -73,7 +73,7 @@
 Grafana 不在出站表里：网关只拼 Grafana 的浏览器链接，不调它的 API。
 
 **站点地址（域名或 IP）**：`CADDY_SITE_ADDRESS` 填运维人员访问用的域名或 IP。用**裸 IP**（如
-`https://10.250.1.82/v2/`）也能用：浏览器直连 IP 不发 SNI，Caddy 靠 `default_sni` 兜底（`CADDY_DEFAULT_SNI`
+`https://192.0.2.10/v2/`）也能用：浏览器直连 IP 不发 SNI，Caddy 靠 `default_sni` 兜底（`CADDY_DEFAULT_SNI`
 缺省回退到站点地址）。deploy.sh 会自动写好；手工编辑时若 `CADDY_SITE_ADDRESS` 填了多个空格分隔的地址，
 须把 `CADDY_DEFAULT_SNI` 设为其中一个。
 
@@ -121,7 +121,7 @@ docker version && docker compose version
 
 ```bash
 sudo mkdir -p /opt/rst-ai-copilot-for-prometheus
-sudo tar xzf RST-AI-Copilot-for-Prometheus-<版本>.tar.gz -C /opt/rst-ai-copilot-for-prometheus --strip-components=1
+sudo tar xzf RST-AI-Copilot-for-Prometheus-<版本>.tar.gz -C /opt/rst-ai-copilot-for-prometheus --strip-components=1 --no-same-owner
 cd /opt/rst-ai-copilot-for-prometheus && sudo bash ./deploy.sh
 ```
 
@@ -328,7 +328,8 @@ RST_RBAC_OPERATOR_GROUPS=netops-l1,netops-l2
 RST_RBAC_VIEWER_GROUPS=auditors
 ```
 
-一个人在多个组里，取最高的那一档。
+一个人在多个组里，取最高的那一档。哪个组都不在的人：`RST_RBAC_DEFAULT_ROLE=viewer` 时只读（`deploy.sh` 给新部署写入这一项）；
+没设这一项时可以写、不能管理，这是 0.2.8 及以前的行为，升级不会改变它，建议老部署也加上。改完 `docker compose up -d` 生效。
 
 ### 13.4 审计
 

@@ -5408,7 +5408,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | decode-named-character-reference | 1.3.0 | MIT |
 | dequal | 2.0.3 | MIT |
 | devlop | 1.1.0 | MIT |
-| es-toolkit | 1.52.0 | MIT |
+| es-toolkit | 1.54.0 | MIT |
 | escape-string-regexp | 5.0.0 | MIT |
 | estree-util-is-identifier-name | 3.0.0 | MIT |
 | eventemitter3 | 5.0.4 | MIT |
@@ -5493,7 +5493,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | reselect | 5.1.1 | MIT |
 | reselect | 5.3.0 | MIT |
 | scheduler | 0.27.0 | MIT |
-| seroval | 1.6.4 | MIT |
+| seroval | 1.9.5 | MIT |
 | seroval-plugins | 1.6.4 | MIT |
 | sonner | 2.0.8 | MIT |
 | space-separated-tokens | 2.0.2 | MIT |
@@ -5517,7 +5517,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | vfile | 6.0.3 | MIT |
 | vfile-message | 4.0.3 | MIT |
 | victory-vendor | 37.3.6 | MIT AND ISC |
-| zod | 4.5.4 | MIT |
+| zod | 4.6.7 | MIT |
 | zwitch | 2.0.4 | MIT |
 
 ### @babel/runtime 7.29.7
@@ -8226,7 +8226,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### es-toolkit 1.52.0
+### es-toolkit 1.54.0
 
 License: MIT
 Source: https://github.com/toss/es-toolkit
@@ -10732,7 +10732,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### seroval 1.6.4
+### seroval 1.9.5
 
 License: MIT
 Source: https://github.com/lxsmnsyc/seroval
@@ -11380,7 +11380,7 @@ Source: https://github.com/FormidableLabs/victory
 
 The license text is not included in the distributed package; see the source link above.
 
-### zod 4.5.4
+### zod 4.6.7
 
 License: MIT
 Source: https://github.com/colinhacks/zod

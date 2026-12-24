@@ -77,7 +77,7 @@ Containers: `rst-ai-copilot-for-prometheus-gateway`, `rst-ai-copilot-for-prometh
 Grafana is not in the outbound list: the gateway only builds browser links to it and never calls its API.
 
 **Site address**: set `CADDY_SITE_ADDRESS` to the host name or IP the operators use. A **bare IP**
-(`https://10.250.1.82/v2/`) works too: a browser sends no SNI to an IP literal, so Caddy falls back to
+(`https://192.0.2.10/v2/`) works too: a browser sends no SNI to an IP literal, so Caddy falls back to
 `default_sni` (`CADDY_DEFAULT_SNI`, which defaults to the site address). `deploy.sh` writes both; when editing by
 hand with several space-separated addresses in `CADDY_SITE_ADDRESS`, set `CADDY_DEFAULT_SNI` to one of them.
 
@@ -128,7 +128,7 @@ same directory) and run `deploy.sh`:
 
 ```bash
 sudo mkdir -p /opt/rst-ai-copilot-for-prometheus
-sudo tar xzf RST-AI-Copilot-for-Prometheus-<version>.tar.gz -C /opt/rst-ai-copilot-for-prometheus --strip-components=1
+sudo tar xzf RST-AI-Copilot-for-Prometheus-<version>.tar.gz -C /opt/rst-ai-copilot-for-prometheus --strip-components=1 --no-same-owner
 cd /opt/rst-ai-copilot-for-prometheus && sudo bash ./deploy.sh
 ```
 
@@ -360,7 +360,10 @@ RST_RBAC_OPERATOR_GROUPS=netops-l1,netops-l2
 RST_RBAC_VIEWER_GROUPS=auditors
 ```
 
-A user in several groups gets the highest role.
+A user in several groups gets the highest role. A user in none of them is read-only when
+`RST_RBAC_DEFAULT_ROLE=viewer` is set, which `deploy.sh` does on new installs. Without it that user may write but not
+administer: this is how 0.2.8 and earlier behave, and an upgrade does not change it. We recommend adding the setting to
+existing installs as well (apply with `docker compose up -d`).
 
 ### 13.4 Audit
 

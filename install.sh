@@ -19,6 +19,10 @@
 # Re-running it (a newer version) keeps .env and state/machine-id in the install directory.
 set -euo pipefail
 
+# One group, closed on the last line: bash reads it whole before running any of it, so a
+# download cut off half-way (curl | bash) runs nothing.
+{
+
 PRODUCT="RST AI Copilot for Prometheus"
 STEM="RST-AI-Copilot-for-Prometheus"                     # archive: <STEM>-<version>.tar.gz
 # Releases before the 0.2.0 rename: their archives were renamed to <STEM>-<version>.tar.gz
@@ -43,7 +47,7 @@ COS_PREFIX="rst-ai-copilot-for-prometheus"
 GH_BASE="${RST_GITHUB_BASE:-https://github.com/$GH_REPO/releases}"
 GH_API="${RST_GITHUB_API:-https://api.github.com/repos/$GH_REPO/releases?per_page=10}"
 TOKEN="release-manifest.token"
-# ponytail: 许可服务器上的产品 ID 未定(PORT-PLAN 待确认),先与 license_state.PRODUCT_ID 保持一致。
+# Same as PRODUCT_ID in backend/license_state.py.
 APP_ID="rst_prometheus_ai_copilot"
 # Release signing keys, public halves (same as in deploy/rst-update.sh and the gateway).
 # Releases up to OLD_KEY_UP_TO are signed with the old key, which is also the license
@@ -262,10 +266,11 @@ say "== $PRODUCT $VERSION -> $DIR"
 # tars are removed first so deploy.sh loads only this version's images.
 mkdir -p "$DIR"
 rm -f "$DIR"/"$STEM"-images-*.tar
-tar xzf "$ARCHIVE" -C "$DIR" --strip-components=1
+tar xzf "$ARCHIVE" -C "$DIR" --strip-components=1 --no-same-owner
 say "== unpacked; starting deploy.sh"
 cd "$DIR"
 rm -rf "$WORK"   # exec skips the EXIT trap
 # `bash ./deploy.sh`, not `./deploy.sh`: bundles 0.2.3 to 0.2.5 shipped deploy.sh without the
 # executable bit (git had it as 100644), so exec'ing it directly failed with Permission denied.
 exec bash ./deploy.sh </dev/tty
+}

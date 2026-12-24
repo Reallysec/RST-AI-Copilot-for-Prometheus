@@ -39,7 +39,7 @@ services:
     # Tag is installer-managed: rst-update.sh writes GATEWAY_IMAGE_TAG into .env
     # on a health-gated release install / rollback (P4). Default preserves the
     # pre-P4 behaviour when the var is unset.
-    image: rst-ai-copilot-for-prometheus-gateway:${GATEWAY_IMAGE_TAG:-0.2.8}
+    image: rst-ai-copilot-for-prometheus-gateway:${GATEWAY_IMAGE_TAG:-0.2.9}
     container_name: rst-ai-copilot-for-prometheus-gateway
     restart: unless-stopped
     # Resource ceiling so one runaway request / memory leak can't starve the
@@ -102,6 +102,7 @@ services:
       # IdP groups granted admin under SSO. Without it nobody can ever be admin
       # (is_admin() is group-only once SSO is on) and the 403 blames the IdP.
       - RST_RBAC_ADMIN_GROUPS=${RST_RBAC_ADMIN_GROUPS:-}
+      - RST_RBAC_DEFAULT_ROLE=${RST_RBAC_DEFAULT_ROLE:-}
       # The other two roles. Unset means an SSO user outside the admin groups
       # gets no role at all, which is the pre-3.0 behaviour: allowed to write,
       # not allowed to administer. Name a group here to actually enforce
@@ -135,7 +136,7 @@ services:
       # Current running version — the heartbeat sends it, and the server only
       # offers a release/content pack newer than this. Keep in lockstep with
       # GATEWAY_IMAGE_TAG (rst-update.sh bumps the tag on install).
-      - APP_VERSION=${APP_VERSION:-${GATEWAY_IMAGE_TAG:-0.2.8}}
+      - APP_VERSION=${APP_VERSION:-${GATEWAY_IMAGE_TAG:-0.2.9}}
       # Vendor content/release signing PUBLIC key — content packs + online releases
       # verify against it fail-closed. OPTIONAL: leave unset and verification falls
       # back to the built-in license public key (fine until you ship dedicated-key
