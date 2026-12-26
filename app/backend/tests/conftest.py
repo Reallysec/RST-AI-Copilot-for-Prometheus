@@ -180,3 +180,12 @@ def rate_limits_off(monkeypatch):
     rate_limit.reload()
     yield
     rate_limit.reload()
+
+
+@pytest.fixture(autouse=True)
+def no_live_names_carried_over(monkeypatch):
+    """Device names cached from one test's Prometheus stub must not mask the next test,
+    and a test without a Prometheus must not sit out the lookup."""
+    from backend.network import context
+    monkeypatch.setattr(context, "_LIVE_WAIT_S", 0.2)
+    context.reset_live_values()

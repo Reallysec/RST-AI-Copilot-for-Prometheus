@@ -108,6 +108,65 @@ export function applyLiveEvent(
   return { list: [ev as RealtimeAlert, ...list], isNew: true }
 }
 
+/*
+ * Reload after the live connection came back. `fresh` is the newest part of the
+ * current query, at least as long as what was loaded; the page keeps its place
+ * and its older pages.
+ */
+export interface CatchUp {
+  fresh: RealtimeAlert[]
+  /** `fresh` is everything the query matches. */
+  complete: boolean
+  /** Changed by live events while the request was under way: what is on screen is newer. */
+  touched: Set<string>
+  /** The state filter in force. */
+  state: string
+}
+
+const startMs = (a: RealtimeAlert) => Date.parse(a['@timestamp']) || 0
+const oldestMs = (l: RealtimeAlert[]) => l.reduce((m, a) => Math.min(m, startMs(a)), Infinity)
+/** `fresh` says nothing about alerts that started before this. */
+const reachMs = (r: CatchUp) => (r.complete ? -Infinity : oldestMs(r.fresh))
+
+/** More alerts came in than `fresh` holds, so some between it and the list are missing. */
+export function leavesHole(list: RealtimeAlert[], r: CatchUp): boolean {
+  const known = list.filter((a) => !r.touched.has(a.alert_id))
+  return known.length > 0 && reachMs(r) > Math.max(...known.map(startMs))
+}
+
+/**
+ * The list after a reload. `hold` (paused, or scrolled down) leaves the rows in
+ * place; new alerts then go to the buffer, see `catchUpBuffer`.
+ */
+export function catchUpList(list: RealtimeAlert[], r: CatchUp, hold: boolean): RealtimeAlert[] {
+  const fresh = new Map(r.fresh.map((a) => [a.alert_id, a]))
+  const reach = reachMs(r)
+  const startOver = !hold && leavesHole(list, r)
+  const kept = list.flatMap((a) => {
+    if (r.touched.has(a.alert_id)) return [a]
+    const now = fresh.get(a.alert_id)
+    if (now) return [now]
+    if (startMs(a) <= reach) return startOver ? [] : [a]
+    // Gone from the open list = resolved. The live event would have said so in place.
+    return r.state === 'open' ? [{ ...a, state: 'resolved' }] : []
+  })
+  const known = new Set(list.map((a) => a.alert_id))
+  const oldest = oldestMs(list)
+  const added = r.fresh.filter((a) => !known.has(a.alert_id) && !r.touched.has(a.alert_id) && (!hold || startMs(a) < oldest))
+  const next = [...kept, ...added]
+  return hold ? next : next.sort((a, b) => startMs(b) - startMs(a))
+}
+
+/** The alerts waiting behind "n new alerts" after a reload under `hold`. */
+export function catchUpBuffer(buffer: RealtimeAlert[], list: RealtimeAlert[], r: CatchUp): RealtimeAlert[] {
+  const known = new Set(list.map((a) => a.alert_id))
+  const oldest = oldestMs(list)
+  return [
+    ...buffer.filter((a) => r.touched.has(a.alert_id)),
+    ...r.fresh.filter((a) => !known.has(a.alert_id) && !r.touched.has(a.alert_id) && startMs(a) >= oldest),
+  ]
+}
+
 export function formatTs(s?: string | null): string {
   if (!s) return '—'
   try {

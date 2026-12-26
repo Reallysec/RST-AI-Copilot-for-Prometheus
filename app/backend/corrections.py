@@ -37,6 +37,7 @@ from typing import Any
 from . import feedback_store
 from .llm import parse_json
 from .llm_router import get_router
+from .network.context import label_masker
 from .prompts import correction_system_prompt
 from .rag import get_kb
 
@@ -124,7 +125,15 @@ async def distill(
 
     import json as _json
 
+    masker = await label_masker(reversible=True)
+    masker.learn_text(correction, question)
+    masker.learn_expr((promql or {}).get("expr"))
+    correction, question, promql = (masker.mask_text(correction), masker.mask_text(question),
+                                    masker.mask_obj(promql))
+
     context_lines = []
+    if masker.note():
+        context_lines.append(masker.note())
     if question:
         context_lines.append(f"用户当时的问题: {question}")
     if promql:
@@ -153,7 +162,7 @@ async def distill(
         if not resp.choices:
             raise ValueError("model returned no choices")
         raw = resp.choices[0].message.content or ""
-        payload = parse_json(raw)
+        payload = masker.unmask(parse_json(raw))
     except Exception as e:  # noqa: BLE001
         logger.warning(
             "correction distill failed (%s); raw output (first 500 chars): %s",

@@ -6,6 +6,8 @@ import time as _time
 from datetime import datetime as _dt
 from typing import Any
 
+from .field_masking import masking_marker
+
 
 def _env_int(name: str, default: int) -> int:
     """按调用时读，不在 import 期定死 —— 部署改了环境变量不用重开进程，测试也
@@ -82,8 +84,19 @@ def parse_time(token: Any, now: float | None = None) -> float:
         raise ValueError(f"invalid time: {s[:40]}") from None
 
 
-def normalize_promql(q: Any, now: float | None = None) -> dict[str, Any]:
+def masked_value_error(value: str) -> ValueError:
+    return ValueError(f"expr contains a masked value ({value}), not the real one")
+
+
+def check_unmasked(expr: str) -> None:
+    """ValueError when masking left a marker in the expression."""
+    if marker := masking_marker(expr):
+        raise masked_value_error(marker)
+
+
+def normalize_promql(q: Any, now: float | None = None, *, allow_masked: bool = False) -> dict[str, Any]:
     """Validate and normalise a PromQL query object. Raises ValueError.
+    `allow_masked`: only for a query that is validated again before it runs.
 
     For range queries the step is raised (never lowered) so the series fits in
     Prometheus' point limit — the operator asked for that range, refusing it
@@ -97,6 +110,8 @@ def normalize_promql(q: Any, now: float | None = None) -> dict[str, Any]:
     expr = expr.strip()
     if len(expr) > _MAX_EXPR_CHARS:
         raise ValueError("expr too long")
+    if not allow_masked:
+        check_unmasked(expr)
     qtype = q.get("type") or "instant"
     if qtype not in ("instant", "range"):
         raise ValueError("type must be instant or range")

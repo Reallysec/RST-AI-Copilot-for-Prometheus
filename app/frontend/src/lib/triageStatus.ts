@@ -15,9 +15,13 @@
  * localStorage key rather than copied. The namespaces MUST stay separate: an
  * alert id colliding with a cluster id would leak one surface's mark into the
  * other's list.
+ *
+ * Both subjects come back under the same id: an alert's fingerprint and a
+ * cluster's id are stable across firings. A mark therefore counts only for the
+ * firing it was set on; `statusFor` compares its time with the start time.
  */
 
-import { api } from '@/lib/api'
+import { api, type ApiError } from '@/lib/api'
 import { translate } from '@/lib/i18n'
 import { commonCopy, type CommonKey } from '@/locales/common'
 import { markSyncFailed, markSyncOk } from '@/lib/syncHealth'
@@ -55,26 +59,61 @@ interface LocalEntry {
 
 type LocalMap = Record<string, LocalEntry>
 
-function parseTs(iso: string | null): number {
+/** A mark and when it was set (ms). */
+export interface Mark {
+  status: TriageStatus
+  updatedAt: number
+}
+
+export type Marks = Record<string, Mark>
+
+/** `local`: only this browser has it. `denied`: refused, and already taken back. */
+export type SaveResult = 'saved' | 'local' | 'denied'
+
+/** Milliseconds, 0 when unknown. A time without a zone is UTC, as the backend writes it. */
+function parseTs(iso: string | null | undefined): number {
   if (!iso) return 0
-  const t = Date.parse(iso)
+  const t = Date.parse(/(z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : `${iso}Z`)
   return Number.isNaN(t) ? 0 : t
 }
 
-/** Project entries to the plain status map callers consume; tombstones drop out. */
-function toStatusMap(all: LocalMap): Record<string, TriageStatus> {
-  const out: Record<string, TriageStatus> = {}
+/*
+ * The mark is dated by the database, the start by Prometheus. With Prometheus's
+ * clock a little ahead, a mark set right after the alert fired looks older than
+ * the firing. The cost: an alert that resolves and fires again within this time
+ * of the mark keeps it.
+ */
+const CLOCK_SKEW_MS = 2 * 60_000
+
+function effective(mark: Mark | undefined, startsAt: string | null | undefined): TriageStatus {
+  return mark && mark.updatedAt + CLOCK_SKEW_MS >= parseTs(startsAt) ? mark.status : 'open'
+}
+
+/** The status of a subject whose current firing began at `startsAt`. */
+export function statusFor(marks: Marks, id: string, startsAt: string | null | undefined): TriageStatus {
+  return effective(marks[id], startsAt)
+}
+
+/** The time for a mark set now. A browser clock that runs behind must not date
+ * it before the firing it is set on. */
+export function markNow(status: TriageStatus, startsAt?: string | null): Mark {
+  return { status, updatedAt: Math.max(Date.now(), parseTs(startsAt)) }
+}
+
+/** Project entries to the marks callers consume; tombstones drop out. */
+function toMarks(all: LocalMap): Marks {
+  const out: Marks = {}
   for (const [k, e] of Object.entries(all)) {
-    if (e.status !== 'open') out[k] = e.status
+    if (e.status !== 'open') out[k] = { status: e.status, updatedAt: e.updatedAt }
   }
   return out
 }
 
 export interface StatusStore {
   /** Synchronous best-guess from the local cache (for instant first paint). */
-  getStatusLocal: (id: string) => TriageStatus
-  loadStatuses: () => Promise<Record<string, TriageStatus>>
-  saveStatus: (id: string, status: TriageStatus) => Promise<boolean>
+  getStatusLocal: (id: string, startsAt?: string | null) => TriageStatus
+  loadStatuses: () => Promise<Marks>
+  saveStatus: (id: string, status: TriageStatus, startsAt?: string | null) => Promise<SaveResult>
   probeSync: () => Promise<boolean>
 }
 
@@ -116,18 +155,20 @@ function createStatusStore(kind: string, storageKey: string, surface: string): S
   /** Load all dispositions, reconciling server (authoritative) with local.
    *
    * Merge rules per key:
-   *   • both present  → keep whichever has the newer `updatedAt` (a local write
-   *                     made while this request was in flight therefore wins).
+   *   • both present  → the server's, whose clock the times are compared on,
+   *                     unless the local one was written while this request was
+   *                     in flight, or is still `pending` and newer.
    *   • server only   → take the server value.
    *   • local only    → the server *succeeded* and has no such key, so it was
-   *                     cleared elsewhere → drop it (don't revive). The only
-   *                     exception is a still-`pending` local write the server
-   *                     hasn't seen yet — keep that so we don't lose it.
+   *                     cleared elsewhere → drop it (don't revive). The
+   *                     exceptions are the same two: a write made meanwhile, and
+   *                     a still-`pending` one the server hasn't seen yet.
    *
    * Never throws — on a network failure the local cache is returned untouched
    * (absence is NOT treated as a delete in that case).
    */
-  async function loadStatuses(): Promise<Record<string, TriageStatus>> {
+  async function loadStatuses(): Promise<Marks> {
+    const asked = Date.now()
     try {
       const { items } = await api.stateList<TriageStatus>(kind)
       const server: Record<string, LocalEntry> = {}
@@ -140,34 +181,33 @@ function createStatusStore(kind: string, storageKey: string, surface: string): S
       for (const key of new Set([...Object.keys(local), ...Object.keys(server)])) {
         const l = local[key]
         const s = server[key]
-        if (l && s) {
-          merged[key] = l.updatedAt >= s.updatedAt ? l : s
+        if (l && (l.updatedAt >= asked || (l.pending && l.updatedAt >= (s?.updatedAt ?? 0)))) {
+          merged[key] = l // unsynced local write the server hasn't caught up to
         } else if (s) {
           merged[key] = s
-        } else if (l?.pending) {
-          merged[key] = l // unsynced local write the server hasn't caught up to
         }
         // local-only & not pending → cleared on another device → drop it.
       }
       writeLocalEntries(merged)
       // Pure read — do NOT markSyncOk (would mask a pending write failure).
-      return toStatusMap(merged)
+      return toMarks(merged)
     } catch {
       // Pure read failure isn't a write failure; leave sync health untouched.
-      return toStatusMap(readLocalEntries())
+      return toMarks(readLocalEntries())
     }
   }
 
   /** Persist one subject's disposition. Updates the local cache immediately
    * (timestamped + marked pending), then writes through to the server. Returns
-   * true when the server write succeeded — false means the mark is LOCAL-ONLY
-   * (offline / no ES write), so the caller can warn the analyst rather than let
-   * them believe the team can see it. */
-  async function saveStatus(id: string, status: TriageStatus): Promise<boolean> {
-    const ts = Date.now()
+   * `local` when the server could not take it (offline / no database), so the
+   * caller can warn the analyst rather than let them believe the team can see it,
+   * and `denied` on a 403, after putting the previous mark back. */
+  async function saveStatus(id: string, status: TriageStatus, startsAt?: string | null): Promise<SaveResult> {
+    const ts = markNow(status, startsAt).updatedAt
     // Write through locally first, marked pending. 'open' is kept as a tombstone
     // (not deleted) so a concurrent loadStatuses can't revive an older server value.
     const before = readLocalEntries()
+    const previous = before[id] as LocalEntry | undefined
     before[id] = { status, updatedAt: ts, pending: true }
     writeLocalEntries(before)
     try {
@@ -182,10 +222,19 @@ function createStatusStore(kind: string, storageKey: string, surface: string): S
         writeLocalEntries(after)
       }
       markSyncOk(surface)
-      return true
-    } catch {
+      return 'saved'
+    } catch (e) {
+      if ((e as ApiError).status === 403) {
+        const after = readLocalEntries()
+        if (after[id]?.updatedAt === ts) {
+          if (previous) after[id] = previous
+          else delete after[id]
+          writeLocalEntries(after)
+        }
+        return 'denied'
+      }
       markSyncFailed(surface)
-      return false
+      return 'local'
     }
   }
 
@@ -204,7 +253,7 @@ function createStatusStore(kind: string, storageKey: string, surface: string): S
   }
 
   return {
-    getStatusLocal: (id: string) => readLocalEntries()[id]?.status ?? 'open',
+    getStatusLocal: (id, startsAt) => effective(readLocalEntries()[id], startsAt),
     loadStatuses,
     saveStatus,
     probeSync,

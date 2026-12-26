@@ -26,11 +26,23 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-# 0.2.0 起容器叫 rst-ai-copilot-for-prometheus-*；还没升级的安装仍是 rst-prometheus-ai-copilot-*。
-named() { docker inspect "rst-ai-copilot-for-prometheus-$1" >/dev/null 2>&1             && echo "rst-ai-copilot-for-prometheus-$1" || echo "rst-prometheus-ai-copilot-$1"; }
-CONTAINER=${RST_GATEWAY_CONTAINER:-$(named gateway)}
-CADDY=${RST_CADDY_CONTAINER:-$(named caddy)}
-PG=${RST_PG_CONTAINER:-$(named postgres)}
+# 两套部署的容器名不同:docker-compose.prod.yml 是 <前缀>-gateway,docker-compose.sso.yml 是 <前缀>-sso-gateway;
+# 0.2.0 以前前缀是 rst-prometheus-ai-copilot。取正在运行的那套,都没跑就取存在的那套。
+# The built-in-login and SSO stacks name their containers differently: take the running one,
+# else the one that exists.
+find_prefix() {
+  local p st found=''
+  for p in rst-ai-copilot-for-prometheus rst-ai-copilot-for-prometheus-sso rst-prometheus-ai-copilot rst-prometheus-ai-copilot-sso; do
+    st=$(docker inspect --format '{{.State.Running}}' "$p-gateway" 2>/dev/null) || continue
+    [ "$st" = true ] && { echo "$p"; return; }
+    found=${found:-$p}
+  done
+  echo "${found:-rst-ai-copilot-for-prometheus}"
+}
+PREFIX=$(find_prefix)
+CONTAINER=${RST_GATEWAY_CONTAINER:-$PREFIX-gateway}
+CADDY=${RST_CADDY_CONTAINER:-$PREFIX-caddy}
+PG=${RST_PG_CONTAINER:-$PREFIX-postgres}
 [ $# -gt 0 ] || { sed -n '6,20p' "$0" >&2; exit 2; }
 
 need_container() {
@@ -81,4 +93,5 @@ for f in "$@"; do
 done
 
 echo "[restore] 完成 / done. 现在重启 / now restart:"
-echo "  docker compose -f docker-compose.prod.yml up -d --force-recreate gateway caddy"
+case "$CONTAINER" in *-sso-gateway) stack=sso ;; *) stack=prod ;; esac
+echo "  docker compose -f docker-compose.$stack.yml up -d --force-recreate gateway caddy"

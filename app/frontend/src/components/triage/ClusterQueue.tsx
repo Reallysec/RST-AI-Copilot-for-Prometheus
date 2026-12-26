@@ -8,6 +8,7 @@ import {
 import { useTable, type ColumnDef, type RowSelectionState } from '@tanstack/react-table'
 
 import { cn, httpUrl } from '@/lib/utils'
+import { StatusSelect } from '@/components/triage/StatusSelect'
 import { NoisePanel } from '@/components/network/NoisePanel'
 import { toast } from 'sonner'
 import { translate, useT, uiLocale } from '@/lib/i18n'
@@ -28,7 +29,6 @@ import {
 import { Frame, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame'
 import { Button } from '@/components/ui/button'
 import { GatedButton } from '@/components/gated-button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import {
   Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
@@ -170,16 +170,8 @@ export function ClusterQueue({
         const c = row.original
         const st = statuses[c.cluster_id] ?? 'open'
         return (
-          <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-            <Select value={st} onValueChange={(v) => onChangeStatus(c, (v ?? st) as TriageStatus)}>
-              <SelectTrigger size="sm" className="h-7! w-28" aria-label={t('dispositionLabel')}>
-                <SelectValue>{(v) => <Badge size="sm" variant={STATUS_VARIANT[String(v) as TriageStatus]}>{statusLabel(String(v) as TriageStatus)}</Badge>}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {STATUS_ORDER.map((s) => <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
+          <StatusSelect status={st} onStatus={(s) => onChangeStatus(c, s)} label={t('dispositionLabel')} className="h-7! w-28"
+            renderValue={(s) => <Badge size="sm" variant={STATUS_VARIANT[s]}>{statusLabel(s)}</Badge>} />
         )
       },
       size: 130,
@@ -265,13 +257,13 @@ export function ClusterQueue({
                 <div className="flex flex-col gap-3 bg-muted/25 px-(--frame-panel-header-px) py-3 lg:flex-row lg:items-center lg:justify-between">
                   <span className="min-w-0 text-sm font-medium">{t('bulkSelected', { n: selected.length })}</span>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button size="sm" onClick={() => bulk('handled')}>
+                    <GatedButton size="sm" onClick={() => bulk('handled')}>
                       <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-3.5" />
                       {statusLabel('handled')}
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => bulk('fp')}>{statusLabel('fp')}</Button>
-                    <Button size="sm" variant="outline" onClick={() => bulk('escalated')}>{statusLabel('escalated')}</Button>
-                    <Button size="sm" variant="outline" onClick={() => bulk('open')}>{statusLabel('open')}</Button>
+                    </GatedButton>
+                    <GatedButton size="sm" variant="outline" onClick={() => bulk('fp')}>{statusLabel('fp')}</GatedButton>
+                    <GatedButton size="sm" variant="outline" onClick={() => bulk('escalated')}>{statusLabel('escalated')}</GatedButton>
+                    <GatedButton size="sm" variant="outline" onClick={() => bulk('open')}>{statusLabel('open')}</GatedButton>
                     <Button size="sm" variant="ghost" onClick={() => setRowSelection({})}>
                       <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-3.5" />
                       {t('clearSelection')}
@@ -407,7 +399,7 @@ function ClusterDetailSheet({
               <Row label={t('dispositionLabel')}>
                 <div className="flex flex-wrap gap-1.5">
                   {STATUS_ORDER.map((s) => (
-                    <Button
+                    <GatedButton
                       key={s}
                       size="sm"
                       variant={status === s ? 'default' : 'outline'}
@@ -415,7 +407,7 @@ function ClusterDetailSheet({
                       onClick={() => onChangeStatus(cluster, s)}
                     >
                       {statusLabel(s)}
-                    </Button>
+                    </GatedButton>
                   ))}
                 </div>
               </Row>

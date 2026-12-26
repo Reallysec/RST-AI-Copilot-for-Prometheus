@@ -29,14 +29,21 @@ export function BeforeUpgrade({ notes, className }: { notes: ReleaseNote[]; clas
   )
 }
 
-/** 每个版本一段，新的在前；「升级前请注意」合并在最上面。取不到时明说，不留空白。 */
-export function ReleaseNotes({ notes }: { notes: ReleaseNote[] }) {
+/**
+ * 每个版本一段，新的在前；「升级前请注意」合并在最上面。取不到时明说，不留空白。
+ * 更新后提示和更新记录里已经升级完了，传 `before={false}` 不再显示「升级前请注意」；
+ * 这时只有这一段的版本也不显示，免得只剩一个空标题；全都只有这一段时什么也不画
+ * （说明是取到了的，不能说没取到）。
+ */
+export function ReleaseNotes({ notes, before = true }: { notes: ReleaseNote[]; before?: boolean }) {
   const t = useT(releaseCopy)
-  const versions = versionTexts(notes, useLang())
+  const all = versionTexts(notes, useLang())
+  const versions = all.filter((v) => before || v.rest)
+  if (versions.length === 0 && all.length > 0) return null
   if (versions.length === 0) return <p className="text-sm text-muted-foreground">{t('noNotes')}</p>
   return (
     <div className="flex min-w-0 flex-col gap-4 break-words" data-testid="release-notes">
-      <BeforeUpgrade notes={notes} />
+      {before && <BeforeUpgrade notes={notes} />}
       {versions.map((v) => (
         <section key={v.version} aria-label={v.version}>
           <h4 className="flex items-baseline gap-2 text-sm font-medium">

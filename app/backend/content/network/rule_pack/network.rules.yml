@@ -27,16 +27,16 @@ groups:
         expr: |
           max by (instance, site, role, vendor, model) (hwEntityMemUsage)
           or max by (instance, site, role, vendor, model) (hh3cEntityExtMemUsage)
-          or max by (instance, site, role, vendor, model) (100 * cpmCPUMemoryUsed / (cpmCPUMemoryUsed + cpmCPUMemoryFree))
-          or max by (instance, site, role, vendor, model) (100 * ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} / (ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} + ciscoMemoryPoolFree{ciscoMemoryPoolType="1"}))
+          or max by (instance, site, role, vendor, model) (100 * cpmCPUMemoryUsed / (cpmCPUMemoryUsed + cpmCPUMemoryFree > 0))
+          or max by (instance, site, role, vendor, model) (100 * ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} / (ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} + ciscoMemoryPoolFree{ciscoMemoryPoolType="1"} > 0))
           or max by (instance, site, role, vendor, model) (ruijieMemoryPoolCurrentUtilization)
           or max by (instance, site, role, vendor, model) (jnxOperatingBuffer{jnxOperatingDescr=~"(?i)routing engine.*"})
           or max by (instance, site, role, vendor, model) (fgSysMemUsage)
           or max by (instance, site, role, vendor, model) (sfSysMemUsage)
           or max by (instance, site, role, vendor, model) (100 * zxr10SystemMemUsed / (zxr10SystemMemSize > 0))
           or max by (instance, site, role, vendor, model) (mpMemUsage)
-          or max by (instance, site, role, vendor, model) (100 * hillstoneSysMemUsed / hillstoneSysMemTotal)
-          or max by (instance, site, role, vendor, model) (100 * memActiveReal64 / memTotalReal64)
+          or max by (instance, site, role, vendor, model) (100 * hillstoneSysMemUsed / (hillstoneSysMemTotal > 0))
+          or max by (instance, site, role, vendor, model) (100 * memActiveReal64 / (memTotalReal64 > 0))
           or max by (instance, site, role, vendor, model) (100 * hrStorageUsed{hrStorageDescr=~"(?i).*(physical memory|ram).*"} / (hrStorageSize > 0))
 
       # 每台设备每类传感器的最高温度。sensor_class:

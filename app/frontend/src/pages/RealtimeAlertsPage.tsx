@@ -11,7 +11,6 @@ import {
 } from '@hugeicons/core-free-icons'
 import { toast } from 'sonner'
 
-import { useGate } from '@/hooks/useGate'
 import { Route as AlertsRoute } from '@/routes/_app/alerts'
 import { api, type AlertSyncStatus, type ApiError, type RealtimeAlert } from '@/lib/api'
 import { Frame, FrameDescription, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame'
@@ -34,15 +33,20 @@ import { Pill } from '@/components/ui/Pill'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { StatusSelect } from '@/components/triage/StatusSelect'
 import { InvestigationDialog } from '@/components/InvestigationDialog'
 import { SilenceDialog } from '@/components/alerts/SilenceDialog'
 import { alertsApi } from '@/lib/alertsApi'
-import { annotationText, applyLiveEvent, buildDisplayItems, formatTs, matchesFilters, type Filters } from '@/lib/alertsFeed'
+import {
+  annotationText, applyLiveEvent, buildDisplayItems, catchUpBuffer, catchUpList, formatTs, leavesHole, matchesFilters,
+  type Filters,
+} from '@/lib/alertsFeed'
+import { openAlertStream } from '@/lib/alertStream'
 import { setHandoff } from '@/lib/handoff'
 import { TimeRangePicker } from '@/components/shared/time-range-picker'
 import { parseRange, resolveRange, serializeRange } from '@/lib/timeRangePicker'
 import { syncWarning } from '@/lib/syncHealth'
-import { alertStatus, statusLabel, STATUS_ORDER, type TriageStatus } from '@/lib/triageStatus'
+import { alertStatus, markNow, statusFor, statusLabel, type Marks, type TriageStatus } from '@/lib/triageStatus'
 import { cn, httpUrl } from '@/lib/utils'
 import { BlockError, BlockLoading } from '@/components/shared/block-states'
 
@@ -53,6 +57,9 @@ import { BlockError, BlockLoading } from '@/components/shared/block-states'
  */
 
 const PAGE_SIZE = 50
+/** 重连后重新拉取：已加载的条数再加这么多，断线期间新来的才装得下。上限是后端的。 */
+const CATCH_UP_EXTRA = 200
+const MAX_LIMIT = 500
 const ROW_EST = 56
 const OVERSCAN = 8
 const Q_DEBOUNCE_MS = 400
@@ -157,6 +164,12 @@ function useAlertFeed(filters: Filters) {
   const bufferRef = useRef<RealtimeAlert[]>([])
   const hasMoreRef = useRef(true)
   const loadingMoreRef = useRef(false)
+  // 断线期间新来的比一次能拉到的还多：缓冲和列表之间缺一段，看新告警时整个换掉列表。
+  const holeRef = useRef(false)
+  const touchedRef = useRef(new Set<string>())
+  /** 流上收到的变化数。概览按它决定要不要重算，只有恢复没有新告警时也会变。 */
+  const changesRef = useRef(0)
+  const [reconnects, setReconnects] = useState(0)
 
   useEffect(() => {
     filtersRef.current = filters
@@ -174,7 +187,7 @@ function useAlertFeed(filters: Filters) {
     }
   }, [])
 
-  const query = useCallback((f: Filters, extra: { before?: string } = {}) => {
+  const query = useCallback((f: Filters, extra: { before?: string; limit?: number } = {}) => {
     return api.alertsList({
       limit: PAGE_SIZE,
       severity: f.severity || undefined,
@@ -194,6 +207,7 @@ function useAlertFeed(filters: Filters) {
     setLoading(true)
     setError(null)
     setBuffer([])
+    holeRef.current = false
     setHasMore(true)
     query(filters)
       .then((r) => {
@@ -238,7 +252,11 @@ function useAlertFeed(filters: Filters) {
 
   const flushBuffer = useCallback(() => {
     const buf = bufferRef.current
-    if (buf.length) {
+    if (holeRef.current) {
+      holeRef.current = false
+      setAlerts(buf)
+      setHasMore(true)
+    } else if (buf.length) {
       setAlerts((prev) => {
         let list = prev
         for (const a of [...buf].reverse()) list = applyLiveEvent(list, a).list
@@ -261,18 +279,44 @@ function useAlertFeed(filters: Filters) {
     if (top && !wasTop && !manualPausedRef.current) flushBuffer()
   }, [flushBuffer])
 
+  /* 断线期间的变化服务端不会补发，重连后把当前查询重拉一遍，位置、暂停和已加载的
+     旧页都不动。请求在路上时又到的事件比这份结果新，以事件为准。 */
+  const catchUp = useCallback(() => {
+    setReconnects((n) => n + 1)
+    const f = filtersRef.current
+    const touched = new Set<string>()
+    touchedRef.current = touched
+    const limit = Math.min(MAX_LIMIT, alertsRef.current.length + CATCH_UP_EXTRA)
+    query(f, { limit })
+      .then((r) => {
+        if (!mountedRef.current || filtersRef.current !== f || touchedRef.current !== touched) return
+        const u = { fresh: r.alerts, complete: r.alerts.length < limit, touched, state: f.state }
+        const hold = manualPausedRef.current || !atTopRef.current
+        const before = alertsRef.current
+        if (hold) {
+          if (leavesHole(before, u)) holeRef.current = true
+          setBuffer((prev) => catchUpBuffer(prev, before, u))
+        } else {
+          setBuffer([])
+        }
+        setAlerts((prev) => catchUpList(prev, u, hold))
+        setHasMore(r.history !== false && !u.complete)
+        setError(null)
+      })
+      .catch((e) => {
+        if (mountedRef.current && filtersRef.current === f) {
+          setError((e as ApiError).message || translate(alertsCopy, 'errLoad'))
+        }
+      })
+  }, [query])
+
   // SSE：新告警按筛选决定进不进来；已在列表里的告警（静默、恢复）原地更新，不受暂停影响。
-  useEffect(() => {
-    const es = new EventSource('/api/alerts/stream')
-    es.onopen = () => mountedRef.current && setConnected(true)
-    es.onerror = () => mountedRef.current && setConnected(false)
-    es.onmessage = (e) => {
-      let ev: Partial<RealtimeAlert> & { alert_id: string }
-      try {
-        ev = JSON.parse(e.data)
-      } catch {
-        return
-      }
+  useEffect(() => openAlertStream({
+    onConnected: setConnected,
+    onCaughtUp: catchUp,
+    onEvent: (ev) => {
+      changesRef.current += 1
+      touchedRef.current.add(ev.alert_id)
       if (alertsRef.current.some((a) => a.alert_id === ev.alert_id)) {
         setAlerts((prev) => applyLiveEvent(prev, ev).list)
         return
@@ -283,20 +327,19 @@ function useAlertFeed(filters: Filters) {
       } else {
         setAlerts((prev) => applyLiveEvent(prev, ev).list)
       }
-    }
-    return () => es.close()
-  }, [])
+    },
+  }), [catchUp])
 
   return {
     alerts, buffer, loading, loadingMore, hasMore, history, error, connected, manualPaused,
-    setManualPaused, atTop, scrollRef, handleScroll, flushBuffer, loadMore, setAlerts,
+    setManualPaused, atTop, scrollRef, handleScroll, flushBuffer, loadMore, setAlerts, changesRef, reconnects,
   }
 }
 
 type Stats = Awaited<ReturnType<typeof api.alertsStats>>
 
 /* 概览读服务端聚合（整个窗口），不是已经滚出来的那几行。严重度筛选不传：它正是要画的东西。 */
-function useAlertStats(range: string, q: string, tick: string | undefined) {
+function useAlertStats(range: string, q: string, tick: string) {
   const [stats, setStats] = useState<Stats | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -367,35 +410,32 @@ export default function RealtimeAlertsPage() {
   const filtersActive = !!severity || state !== 'open' || !!q || !!timeRange
   const [overviewRange, setOverviewRange] = useState('24h')
   const feed = useAlertFeed(filters)
-  const { alerts, buffer, loading, loadingMore, hasMore, error, connected, manualPaused, setManualPaused, atTop, loadMore } = feed
+  const { alerts, buffer, loading, loadingMore, hasMore, error, connected, manualPaused, setManualPaused, atTop, loadMore, changesRef, reconnects } = feed
 
   /* 处置（团队共享，和分诊同一套机制、各自的命名空间）。标记不是删除。 */
-  const [dispo, setDispo] = useState<Record<string, TriageStatus>>({})
+  const [marks, setMarks] = useState<Marks>({})
   const [showHandled, setShowHandled] = useState(false)
-  const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  const [picked, setPicked] = useState<Map<string, RealtimeAlert>>(() => new Map())
   const [dispoWarn, setDispoWarn] = useState<string | null>(null)
   useEffect(() => {
-    void alertStatus.loadStatuses().then(setDispo)
-  }, [])
+    void alertStatus.loadStatuses().then(setMarks)
+  }, [reconnects])
 
+  /* 同一条告警再次触发时指纹不变：早于这次开始时间的标记不算数，否则它会替全班藏起来。 */
+  const statusOf = useCallback((a: RealtimeAlert) => statusFor(marks, a.alert_id, a.starts_at), [marks])
   const visibleAlerts = useMemo(
-    () => (showHandled ? alerts : alerts.filter((a) => dispo[a.alert_id] !== 'handled' && dispo[a.alert_id] !== 'fp')),
-    [alerts, dispo, showHandled],
+    () => (showHandled ? alerts : alerts.filter((a) => !['handled', 'fp'].includes(statusOf(a)))),
+    [alerts, statusOf, showHandled],
   )
   const closedCount = alerts.length - visibleAlerts.length
 
-  /* 概览固定 30s 采样一次，不跟着每条实时告警重算。 */
-  const newestId = alerts[0]?.alert_id
-  const newestIdRef = useRef(newestId)
+  /* 概览每 30s 看一次有没有变化，不跟着每条实时告警重算；重连后马上重算。 */
+  const [statsTick, setStatsTick] = useState(0)
   useEffect(() => {
-    newestIdRef.current = newestId
-  })
-  const [statsTick, setStatsTick] = useState(newestId)
-  useEffect(() => {
-    const id = window.setInterval(() => setStatsTick(newestIdRef.current), STATS_REFRESH_MS)
+    const id = window.setInterval(() => setStatsTick(changesRef.current), STATS_REFRESH_MS)
     return () => window.clearInterval(id)
-  }, [])
-  const { stats, error: statsError } = useAlertStats(overviewRange, q, statsTick)
+  }, [changesRef])
+  const { stats, error: statsError } = useAlertStats(overviewRange, q, `${statsTick}:${reconnects}`)
 
   const ratePoints = useMemo(
     () => (stats?.over_time ?? []).map((p) => ({ period: formatBucket(p.ts, overviewRange), value: p.count })),
@@ -448,38 +488,49 @@ export default function RealtimeAlertsPage() {
     ]
   }, [stats, t])
 
-  const applyDispo = useCallback(async (ids: string[], next: TriageStatus) => {
-    const prev: Record<string, TriageStatus> = {}
-    setDispo((cur) => {
-      const m = { ...cur }
-      for (const id of ids) {
-        prev[id] = cur[id] ?? 'open'
-        if (next === 'open') delete m[id]
-        else m[id] = next
-      }
-      return m
-    })
-    if (next !== 'open') void alertsApi.ack(ids).catch(() => {}) // MTTA: first action counts
-    const oks = await Promise.all(ids.map((id) => alertStatus.saveStatus(id, next)))
-    setDispoWarn(oks.every(Boolean) ? null : syncWarning(translate(alertsCopy, 'syncScopeStatus')))
-    return prev
-  }, [])
+  /** 标记这些告警；返回真正记下来的那几条，服务端拒绝的已经退回原样。 */
+  const applyDispo = useCallback(async (targets: RealtimeAlert[], next: TriageStatus) => {
+    setMarks((cur) => ({ ...cur, ...Object.fromEntries(targets.map((a) => [a.alert_id, markNow(next, a.starts_at)])) }))
+    const results = await Promise.all(targets.map((a) => alertStatus.saveStatus(a.alert_id, next, a.starts_at)))
+    const denied = targets.filter((_, i) => results[i] === 'denied')
+    const marked = targets.filter((_, i) => results[i] !== 'denied')
+    if (denied.length > 0) {
+      setMarks((cur) => {
+        const m = { ...cur }
+        for (const a of denied) {
+          if (marks[a.alert_id]) m[a.alert_id] = marks[a.alert_id]
+          else delete m[a.alert_id]
+        }
+        return m
+      })
+      toast.error(translate(commonCopy, 'statusDenied'))
+    }
+    if (next !== 'open' && marked.length > 0) {
+      void alertsApi.ack(marked.map((a) => a.alert_id)).catch(() => {}) // MTTA: first action counts
+    }
+    setDispoWarn(results.includes('local') ? syncWarning(translate(alertsCopy, 'syncScopeStatus')) : null)
+    return marked
+  }, [marks])
 
-  const runUndo = useCallback(async (prev: Record<string, TriageStatus>) => {
-    const byStatus = new Map<TriageStatus, string[]>()
-    for (const [id, s] of Object.entries(prev)) byStatus.set(s, [...(byStatus.get(s) ?? []), id])
-    for (const [s, ids] of byStatus) await applyDispo(ids, s)
-  }, [applyDispo])
-
-  const markDispo = useCallback(async (ids: string[], next: TriageStatus) => {
-    if (ids.length === 0) return
-    setPicked(new Set())
-    const prev = await applyDispo(ids, next)
-    toast(t('markedToast', { n: ids.length, status: statusLabel(next) }), {
+  const markDispo = useCallback(async (targets: RealtimeAlert[], next: TriageStatus) => {
+    if (targets.length === 0) return false
+    setPicked(new Map())
+    const before = new Map(targets.map((a) => [a.alert_id, statusOf(a)]))
+    const marked = await applyDispo(targets, next)
+    if (marked.length === 0) return false
+    toast(t('markedToast', { n: marked.length, status: statusLabel(next) }), {
       duration: UNDO_MS,
-      action: { label: t('undo'), onClick: () => void runUndo(prev) },
+      action: {
+        label: t('undo'),
+        onClick: () => {
+          for (const s of new Set(before.values())) {
+            void applyDispo(marked.filter((a) => before.get(a.alert_id) === s), s)
+          }
+        },
+      },
     })
-  }, [applyDispo, runUndo, t])
+    return true
+  }, [applyDispo, statusOf, t])
 
   const items = useMemo(() => buildDisplayItems(visibleAlerts, grouped, expanded), [visibleAlerts, grouped, expanded])
   const virt = useVirtualizer({
@@ -497,11 +548,10 @@ export default function RealtimeAlertsPage() {
     if (items.length === 0 && alerts.length > 0 && hasMore && !loading && !loadingMore) loadMore()
   }, [items.length, alerts.length, hasMore, loading, loadingMore, loadMore])
 
-  const togglePick = useCallback((id: string) => {
+  const togglePick = useCallback((a: RealtimeAlert) => {
     setPicked((cur) => {
-      const next = new Set(cur)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      const next = new Map(cur)
+      if (!next.delete(a.alert_id)) next.set(a.alert_id, a)
       return next
     })
   }, [])
@@ -545,10 +595,10 @@ export default function RealtimeAlertsPage() {
 
   const rowProps = (a: RealtimeAlert) => ({
     onClick: () => setSelected(a),
-    status: dispo[a.alert_id] ?? 'open',
-    onStatus: (s: TriageStatus) => void markDispo([a.alert_id], s),
+    status: statusOf(a),
+    onStatus: (s: TriageStatus) => void markDispo([a], s),
     checked: picked.has(a.alert_id),
-    onCheck: () => togglePick(a.alert_id),
+    onCheck: () => togglePick(a),
   })
 
   return (
@@ -624,10 +674,10 @@ export default function RealtimeAlertsPage() {
               {picked.size > 0 && (
                 <span className="ml-auto inline-flex flex-wrap items-center gap-2">
                   <span className="font-mono text-xs">{t('picked', { n: picked.size })}</span>
-                  <Button variant="outline" size="sm" onClick={() => void markDispo([...picked], 'handled')}>{t('markHandled')}</Button>
-                  <Button variant="outline" size="sm" onClick={() => void markDispo([...picked], 'fp')}>{t('markFp')}</Button>
-                  <Button variant="outline" size="sm" onClick={() => void markDispo([...picked], 'open')}>{t('markOpen')}</Button>
-                  <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>{t('clearSelection')}</Button>
+                  <GatedButton variant="outline" size="sm" onClick={() => void markDispo([...picked.values()], 'handled')}>{t('markHandled')}</GatedButton>
+                  <GatedButton variant="outline" size="sm" onClick={() => void markDispo([...picked.values()], 'fp')}>{t('markFp')}</GatedButton>
+                  <GatedButton variant="outline" size="sm" onClick={() => void markDispo([...picked.values()], 'open')}>{t('markOpen')}</GatedButton>
+                  <Button variant="ghost" size="sm" onClick={() => setPicked(new Map())}>{t('clearSelection')}</Button>
                 </span>
               )}
             </div>
@@ -746,8 +796,8 @@ export default function RealtimeAlertsPage() {
         alert={investigate ? alertToDoc(investigate) : null}
         index=""
         windowMinutes={30}
-        dispo={investigate ? dispo[investigate.alert_id] ?? 'open' : null}
-        onDispoChange={(s) => { if (investigate) void markDispo([investigate.alert_id], s) }}
+        dispo={investigate ? statusOf(investigate) : null}
+        onDispoChange={(s) => (investigate ? markDispo([investigate], s) : Promise.resolve(false))}
       />
     </div>
   )
@@ -925,7 +975,10 @@ const AlertRow = memo(function AlertRow({
       )}
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {isGroup && <Pill tone="gray">×{count}</Pill>}
-        {onStatus && <RowDispo status={status} onStatus={onStatus} />}
+        {onStatus && (
+          <StatusSelect status={status} onStatus={onStatus} label={translate(alertsCopy, 'dispoAria')}
+            className="h-6! w-24 px-1.5 text-11" />
+        )}
         <Pill tone={STATE_TONE[alert.state] ?? 'gray'}>
           {STATE_KEY[alert.state] ? translate(alertsCopy, STATE_KEY[alert.state]) : alert.state}
         </Pill>
@@ -934,31 +987,6 @@ const AlertRow = memo(function AlertRow({
     </div>
   )
 })
-
-/* 行内处置。处置是团队共享的，只读账号改不了（后端也会 403）。 */
-function RowDispo({ status, onStatus }: { status: TriageStatus; onStatus: (s: TriageStatus) => void }) {
-  const gate = useGate('write')
-  return (
-    <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-      <Select value={status} onValueChange={(v) => { if (gate.allowed) onStatus((v ?? status) as TriageStatus) }}>
-        <SelectTrigger
-          size="sm"
-          className={cn('h-6! w-24 px-1.5 text-11', !gate.allowed && 'opacity-60 cursor-not-allowed')}
-          aria-label={translate(alertsCopy, 'dispoAria')}
-          aria-disabled={!gate.allowed || undefined}
-          title={gate.allowed ? undefined : gate.reason}
-          onPointerDown={(e) => { if (!gate.allowed) e.preventDefault() }}
-          onKeyDown={(e) => { if (!gate.allowed && e.key !== 'Tab') e.preventDefault() }}
-        >
-          <SelectValue>{(v) => statusLabel(String(v) as TriageStatus)}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {STATUS_ORDER.map((s) => <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>)}
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
 
 function useSyncStatus(): AlertSyncStatus | null {
   const [st, setSt] = useState<AlertSyncStatus | null>(null)

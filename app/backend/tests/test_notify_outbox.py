@@ -176,3 +176,34 @@ async def test_escalations_migration_backfills_old_targets(store):
 def test_webhook_signature_is_hmac_of_the_raw_body():
     raw = b'{"a":1}'
     assert webhook.sign("k", raw) == "sha256=" + hmac.new(b"k", raw, hashlib.sha256).hexdigest()
+
+
+@pytest.mark.asyncio
+async def test_a_batch_that_outlives_its_lease_is_not_sent_twice(store, monkeypatch):
+    t = await config.get_target_raw((await _target())["id"])
+    for ref in ("r1", "r2", "r3"):
+        await outbox.enqueue("finding", ref, t, {"ref": ref})
+    sent = []
+
+    async def slow(kind, target, body):
+        sent.append(body["ref"])
+        if len(sent) == 1:  # this send takes longer than the lease; another replica ticks meanwhile
+            store.run("UPDATE rst_notify_deliveries SET claimed_at = now() - interval '1 hour'"
+                      " WHERE status = 'sending' AND body->>'ref' <> %s", (body["ref"],))
+            await outbox.tick()
+
+    monkeypatch.setattr(channels, "send", slow)
+    await outbox.tick()
+    assert sorted(sent) == ["r1", "r2", "r3"]
+    assert {r["status"] for r in await outbox.list_deliveries()} == {"sent"}
+
+
+@pytest.mark.asyncio
+async def test_the_lease_restarts_before_each_send(store, monkeypatch):
+    t = await config.get_target_raw((await _target())["id"])
+    await outbox.enqueue("finding", "r1", t, {})
+    (row,) = await outbox._claim_due()
+    store.run("UPDATE rst_notify_deliveries SET claimed_at = now() - interval '100 seconds'")
+    assert await outbox._still_ours(row) is True
+    age = store.rows("SELECT extract(epoch FROM now() - claimed_at) AS s FROM rst_notify_deliveries")[0]["s"]
+    assert age < 10

@@ -39,7 +39,7 @@ services:
     # Tag is installer-managed: rst-update.sh writes GATEWAY_IMAGE_TAG into .env
     # on a health-gated release install / rollback (P4). Default preserves the
     # pre-P4 behaviour when the var is unset.
-    image: rst-ai-copilot-for-prometheus-gateway:${GATEWAY_IMAGE_TAG:-0.3.0}
+    image: rst-ai-copilot-for-prometheus-gateway:${GATEWAY_IMAGE_TAG:-0.3.1}
     container_name: rst-ai-copilot-for-prometheus-gateway
     restart: unless-stopped
     # Resource ceiling so one runaway request / memory leak can't starve the
@@ -66,8 +66,9 @@ services:
       - RST_ALERTMANAGER_VERIFY_TLS=${RST_ALERTMANAGER_VERIFY_TLS:-}
       - GRAFANA_URL=${GRAFANA_URL:-}
       - GRAFANA_DATASOURCE_UID=${GRAFANA_DATASOURCE_UID:-}
-      # ── Alerts: Alertmanager poll interval; rule files Copilot writes (Prometheus
-      #    must read the same directory and run with --web.enable-lifecycle) ──
+      # ── Alerts: Alertmanager poll interval; rule files Copilot writes: set
+      #    RST_PROM_RULES_DIR=/app/prom-rules (= ./prom-rules on the host, see volumes) and
+      #    let Prometheus read that directory and run with --web.enable-lifecycle ──
       - RST_ALERTS_POLL_S=${RST_ALERTS_POLL_S:-}
       - RST_PROM_RULES_DIR=${RST_PROM_RULES_DIR:-}
       # ── PostgreSQL (accounts, audit, reports, notify outbox, KB vectors) ──
@@ -136,7 +137,7 @@ services:
       # Current running version — the heartbeat sends it, and the server only
       # offers a release/content pack newer than this. Keep in lockstep with
       # GATEWAY_IMAGE_TAG (rst-update.sh bumps the tag on install).
-      - APP_VERSION=${APP_VERSION:-${GATEWAY_IMAGE_TAG:-0.3.0}}
+      - APP_VERSION=${APP_VERSION:-${GATEWAY_IMAGE_TAG:-0.3.1}}
       # Vendor content/release signing PUBLIC key — content packs + online releases
       # verify against it fail-closed. OPTIONAL: leave unset and verification falls
       # back to the built-in license public key (fine until you ship dedicated-key
@@ -206,6 +207,9 @@ services:
       # Custom CA bundle for an HTTPS Prometheus / Alertmanager on a private CA
       # (RST_PROMETHEUS_CA_CERT=/certs/...). Harmless when unused.
       - ./certs:/certs:ro
+      # Rule files for your Prometheus, written when RST_PROM_RULES_DIR=/app/prom-rules (the
+      # entrypoint then gives the directory to uid 10001). Empty and unused otherwise.
+      - ./prom-rules:/app/prom-rules
       # 容器硬件指纹源(license SDK 需要稳定的 machine-id;slim 镜像里 /etc/machine-id
       # 是空的,且 docker veth 的 MAC 被 SDK 当作随机地址拒掉)。文件由 deploy.sh
       # 生成,千万别重新生成 —— 换文件 = 换硬件,license 要重激活。

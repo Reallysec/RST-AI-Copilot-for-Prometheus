@@ -32,14 +32,15 @@
 #   rst-update.sh            show the release notes, ask, install the staged release
 #                            (health-gated); without a terminal it does not ask
 #   rst-update.sh --yes      the same without asking
-#   rst-update.sh --rollback revert to the previous installed version
+#   rst-update.sh --rollback revert to the previous installed version; after an
+#                            interrupted update, to the version it was replacing
 #   rst-update.sh --prune-old  docker image rm the previous image (manual)
 #
 # Config (env, with sane defaults):
 #   RELEASE_DIR   staged release dir              (default ./release)
 #   STATE_DIR     this script's own records       (default .updater next to .env)
 #   COMPOSE_FILE  compose file                    (default docker-compose.prod.yml, or
-#                                                  docker-compose.sso.yml when that stack runs)
+#                                                  docker-compose.sso.yml for an SSO install)
 #   ENV_FILE      compose .env (holds the tag)    (default .env)
 #   SERVICE       compose service to restart      (default gateway)
 #   HEALTH_URL    health endpoint                 (default http://127.0.0.1:8080/healthz)
@@ -107,6 +108,8 @@ HEALTH_STREAK="${HEALTH_STREAK:-3}"       # consecutive 200s required
 
 # Stack files the bundle owns, synced into the install dir (next to .env).
 STACK_FILES="docker-compose.prod.yml docker-compose.sso.yml Caddyfile Caddyfile.sso"
+# What an operator runs or reads by hand. Replaced once a release is live; not part of a rollback.
+TOOL_FILES="deploy.sh scripts/backup.sh scripts/restore.sh .env.example docs/BACKUP.md docs/DEPLOYMENT.md docs/DEPLOYMENT.en.md docs/RELEASE-NOTES.md LICENSE LICENSE-COMMERCIAL.md NOTICE THIRD-PARTY-NOTICES.md"
 STACK_DIR="$(dirname "$ENV_FILE")"
 STACK_CHANGED=0
 CADDY_CHANGED=0
@@ -117,7 +120,8 @@ STAGING="$RELEASE_DIR/staging"
 STATE_DIR="${STATE_DIR:-$STACK_DIR/.updater}"
 INSTALLED="$STATE_DIR/installed.json"    # what we last installed (+ previous)
 FAILED="$STATE_DIR/failed.json"
-ROLLBACK_ENV="$STATE_DIR/rollback.env"
+ROLLBACK_ENV="$STATE_DIR/rollback.env"   # the tag the last update replaced
+PENDING="$STATE_DIR/pending.json"        # there while an update has begun and not ended
 LOCKDIR="$STATE_DIR/.lock"               # mkdir = atomic cross-platform lock
 # One record per update for the console: <id>.json (flat strings) and <id>.md (the
 # release notes of the version being installed).
@@ -132,10 +136,18 @@ LAST_ERROR=""
 DOCKER="${DOCKER:-docker}"
 COMPOSE="${COMPOSE:-$DOCKER compose}"
 CURL="${CURL:-curl}"
+# The running stack; with neither up (say, after a failed start) the one that has a
+# container, then the one deploy.sh started last. The wrong file starts an empty stack.
+gateway_state() { $DOCKER inspect --format '{{.State.Running}}' "$1" 2>/dev/null || true; }
 if [ -z "$COMPOSE_FILE" ]; then
   COMPOSE_FILE=docker-compose.prod.yml
-  if [ "$($DOCKER inspect --format '{{.State.Running}}' rst-ai-copilot-for-prometheus-sso-gateway 2>/dev/null)" = true ]; then
-    COMPOSE_FILE=docker-compose.sso.yml
+  prod="$(gateway_state rst-ai-copilot-for-prometheus-gateway)"
+  sso="$(gateway_state rst-ai-copilot-for-prometheus-sso-gateway)"
+  if [ "$prod" != true ]; then
+    if [ "$sso" = true ] || { [ -n "$sso" ] && [ -z "$prod" ]; } \
+       || { [ "${prod:+x}" = "${sso:+x}" ] && [ "$(cat "$STATE_DIR/stack" 2>/dev/null)" = sso ]; }; then
+      COMPOSE_FILE=docker-compose.sso.yml
+    fi
   fi
 fi
 
@@ -150,18 +162,49 @@ json_str() { # json_str <file> <key>
 
 is_version() { [[ "$1" =~ ^[0-9]+(\.[0-9]+)*$ ]]; }
 
-# The version to go back to. Updaters up to 0.2.8 kept installed.json in
-# $RELEASE_DIR; the first rollback after such an update still needs it. The gateway
-# can write that copy, so it is only believed when it is a plain version number.
-previous_version() {
-  local f="$INSTALLED" old="$RELEASE_DIR/installed.json" prev
-  if [ ! -f "$f" ]; then
-    [ -f "$old" ] && [ ! -L "$old" ] || die "nothing to roll back ($INSTALLED missing)"
-    f="$old"
+# The version to go back to, in PREV. BAK_OK=0 when the *.bak stack files belong to an
+# older version than that.
+#
+# Updaters up to 0.2.8 kept their records in $RELEASE_DIR; the first rollback after such
+# an update still needs them. The gateway can write those copies, so they are only
+# believed when they hold a plain version number.
+#
+# Updaters up to 0.3.0 left no marker when they were interrupted or "compose up" failed:
+# .env then names a version that installed.json doesn't, and rollback.env the one it
+# replaced. A deploy.sh of that age moved the tag without any record.
+PREV="" BAK_OK=1
+find_previous() {
+  local f="$INSTALLED" r="$ROLLBACK_ENV" running inst="" rec="" has_rec=0
+  running="$(env_get_tag)"
+  if [ -f "$PENDING" ]; then
+    f="$PENDING"; PREV="$(json_str "$f" previous)"
+  else
+    [ -n "$running" ] && [ -f "$FAILED" ] && [ "$(json_str "$FAILED" reverted_to)" = "$running" ] \
+      && die "the update to $(json_str "$FAILED" attempted_version) was already rolled back to $running; nothing was changed. \
+To go back further, unpack that version's bundle here and run deploy.sh."
+    if [ ! -f "$f" ]; then
+      f="$RELEASE_DIR/installed.json"
+      [ -f "$r" ] || r="$RELEASE_DIR/rollback.env"
+    fi
+    if [ -f "$r" ] && [ ! -L "$r" ]; then has_rec=1; rec="$(sed -n "s/^$TAG_VAR=//p" "$r" | tail -1)"; fi
+    if [ ! -f "$f" ] || [ -L "$f" ]; then
+      [ "$has_rec" = 1 ] && [ "$rec" != "$running" ] || die "nothing to roll back ($INSTALLED missing)"
+      f="$r"; PREV="$rec"
+    else
+      inst="$(json_str "$f" installed_version)"
+      if [ -z "$running" ] || [ "$running" = "$inst" ]; then
+        grep -q '"previous"' "$f" || die "nothing to roll back: $f names no earlier version"
+        PREV="$(json_str "$f" previous)"
+      elif [ -n "$rec" ] && [ "$rec" != "$running" ] && ! ver_gt "$inst" "$rec"; then
+        f="$r"; PREV="$rec"
+      else
+        # Moved by a deploy.sh that recorded nothing: the last version known before it.
+        ver_gt "$running" "$inst" || die "$f doesn't know the running $running; nothing was changed"
+        PREV="$inst"; BAK_OK=0
+      fi
+    fi
   fi
-  prev="$(json_str "$f" previous)"
-  [ -z "$prev" ] || is_version "$prev" || die "$f names a bad previous version; nothing was changed"
-  printf '%s' "$prev"
+  [ -z "$PREV" ] || is_version "$PREV" || die "$f names a bad previous version; nothing was changed"
 }
 
 # A bundle unpacked by root used to keep the build machine's file owner, so an
@@ -181,7 +224,8 @@ lock() {
     || die "cannot write $STATE_DIR as $(id -un); run with sudo"
   if ! mkdir "$LOCKDIR" 2>/dev/null; then
     [ -d "$LOCKDIR" ] || die "cannot write $STATE_DIR as $(id -un); run with sudo"
-    die "another rst-update is running (lock $LOCKDIR held); aborting"
+    die "another rst-update is running (lock $LOCKDIR held); aborting. If none is (the host lost power \
+during an update, say), remove the lock with 'rmdir $LOCKDIR' and run this again."
   fi
   # Before compose runs: docker would create the missing mount source itself.
   mkdir -p "$HISTORY_DIR" 2>/dev/null && chmod 755 "$PUBLIC_DIR" "$HISTORY_DIR" 2>/dev/null || true
@@ -276,7 +320,7 @@ write_json() { # write_json <file> <k=v>...  (values are quoted strings)
       printf '"%s":"%s"' "${kv%%=*}" "${kv#*=}"
     done
     printf '}\n'
-  } > "$f"
+  } > "$f.tmp" && mv -f "$f.tmp" "$f"
 }
 
 # --- release notes and update history ---------------------------------------
@@ -370,6 +414,24 @@ do_record() { # <offline|cli> <exit code> <from> <to> <version now> <started_at>
   finish_record "$2"
 }
 
+# deploy.sh again: the tag it switched to and the one it replaced, so that a later
+# --rollback goes back one version and not to whatever the last online update left.
+do_installed() { # <version> [version it replaced]
+  is_version "$1" && { [ -z "${2:-}" ] || is_version "$2"; } || die "bad version"
+  mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR" || die "cannot write $STATE_DIR"
+  if [ ! -f "$PENDING" ] && [ -f "$INSTALLED" ] && [ "$(json_str "$INSTALLED" installed_version)" = "$1" ]; then return 0; fi
+  if [ -n "${2:-}" ] && [ "$1" != "$2" ]; then
+    write_json "$INSTALLED" "installed_version=$1" "previous=$2" "installed_at=$(now_iso)"
+    printf '%s=%s\n' "$TAG_VAR" "$2" > "$ROLLBACK_ENV"
+  else
+    write_json "$INSTALLED" "installed_version=$1" "installed_at=$(now_iso)"
+    rm -f "$ROLLBACK_ENV"
+  fi
+  # The bundle was unpacked over the stack files: the copies kept are of an older version.
+  rm -f "$FAILED" "$PENDING"
+  drop_stack_backups
+}
+
 signed_by() { # <public key PEM>: does it verify $WORK/sig over $WORK/payload?
   [ -f "$1" ] && openssl dgst -sha256 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:-2 \
     -verify "$1" -signature "$WORK/sig" "$WORK/payload" >/dev/null 2>&1
@@ -421,20 +483,21 @@ from the settings page (gateways before 1.2.12 did not keep it)."
 }
 
 # --- stack files: from the verified bundle only ----------------------------
+drop_stack_backups() { local f; for f in $STACK_FILES; do rm -f "$STACK_DIR/$f.bak"; done; }
+# A .bak left by an older update is two versions back, and rollback must not put it back
+# over a file this update leaves unchanged: do_install drops them all first.
 sync_stack_files() { # <version> — replace changed vendor files, keep <f>.bak
   local f cur new
-  mkdir -p "$WORK/stack"
+  mkdir -p "$WORK/stack" || return 1
   for f in $STACK_FILES; do
     new="$WORK/stack/$f"
     tar -xzOf "$BUNDLE" "RST-AI-Copilot-for-Prometheus-$1/$f" > "$new" 2>/dev/null || continue
     cur="$STACK_DIR/$f"
-    # A .bak left by an older update is two versions back: rollback must not
-    # put it back over a file this update leaves unchanged.
-    rm -f "$cur.bak"
     if [ -f "$cur" ] && cmp -s "$cur" "$new"; then continue; fi
-    [ -f "$cur" ] && cp "$cur" "$cur.bak"
+    # Renamed into place: a run killed here must not leave half a copy to restore.
+    if [ -f "$cur" ]; then { cp "$cur" "$cur.bak.tmp" && mv -f "$cur.bak.tmp" "$cur.bak"; } || return 1; fi
     # cat > keeps the file's owner (this runs under sudo; see env_set_tag).
-    cat "$new" > "$cur"
+    cat "$new" > "$cur" || return 1
     log "updated $f from the $1 bundle (previous copy kept as $f.bak)"
     STACK_CHANGED=1
     case "$f" in Caddyfile*) CADDY_CHANGED=1 ;; esac
@@ -460,10 +523,29 @@ update_self() { # <version> — replace this script with the verified bundle's c
     log "WARNING: could not update rst-update.sh; copy deploy/rst-update.sh from the $1 bundle by hand"
   fi
 }
+sync_tools() { # <version> — returns 0 when something was replaced
+  local f new cur changed=1
+  for f in $TOOL_FILES; do
+    new="$WORK/tool"; cur="$STACK_DIR/$f"
+    tar -xzOf "$BUNDLE" "RST-AI-Copilot-for-Prometheus-$1/$f" > "$new" 2>/dev/null && [ -s "$new" ] || continue
+    if [ -f "$cur" ] && cmp -s "$cur" "$new"; then continue; fi
+    # Renamed into place: cron may be running backup.sh right now.
+    if mkdir -p "$(dirname "$cur")" && cp "$new" "$cur.new" && { case "$f" in *.sh) chmod 755 "$cur.new" ;; *) chmod 644 "$cur.new" ;; esac; } \
+       && { [ ! -f "$cur" ] || chown --reference="$cur" "$cur.new" 2>/dev/null || true; } \
+       && { case "$f" in *.sh) [ ! -f "$cur" ] || cp -p "$cur" "$cur.bak" ;; esac; } && mv -f "$cur.new" "$cur"; then
+      log "updated $f from the $1 bundle"; changed=0
+    else
+      rm -f "$cur.new"; log "WARNING: could not update $f; copy it from the $1 bundle by hand"
+    fi
+  done
+  return "$changed"
+}
+
 restore_stack_files() { # put back what sync_stack_files replaced
   local f
   for f in $STACK_FILES; do
-    [ -f "$STACK_DIR/$f.bak" ] && cat "$STACK_DIR/$f.bak" > "$STACK_DIR/$f"
+    [ -f "$STACK_DIR/$f.bak" ] || continue
+    cat "$STACK_DIR/$f.bak" > "$STACK_DIR/$f" || return 1
   done
   return 0
 }
@@ -471,6 +553,7 @@ restore_stack_files() { # put back what sync_stack_files replaced
 # ---------------------------------------------------------------------------
 do_install() {
   lock
+  [ ! -f "$PENDING" ] || die "the update to $(json_str "$PENDING" attempted_version) was interrupted. Run 'rst-update.sh --rollback' first, then update again."
   verify_staged
   local version="$VERSION"
 
@@ -479,6 +562,13 @@ do_install() {
   # downgrade. --rollback is the way back.
   local running; running="$(env_get_tag)"
   [ -n "$running" ] || { [ -f "$INSTALLED" ] && running="$(json_str "$INSTALLED" installed_version)"; }
+  # Updaters up to 0.3.0 left deploy.sh and the backup scripts at their old version:
+  # running this one again after such an update brings them up to date.
+  if [ "$version" = "$running" ] && sync_tools "$version"; then
+    own_vendor_files
+    log "$version is already installed; its scripts and documents are now up to date"
+    return 0
+  fi
   if [ -n "$running" ] && ! ver_gt "$version" "$running"; then
     die "the staged release is $version, which is not newer than the running $running. Download the update from the settings page first (use --rollback to go back a version)."
   fi
@@ -503,18 +593,27 @@ do_install() {
   # Record the tag we are replacing so --rollback and the failure path can
   # both restore it. Empty => first install (fall back to the compose default).
   local prev_tag; prev_tag="$(env_get_tag)"
+  drop_stack_backups
   printf '%s=%s\n' "$TAG_VAR" "$prev_tag" > "$ROLLBACK_ENV"
+  write_json "$PENDING" "attempted_version=$version" "previous=$prev_tag" "started_at=$(now_iso)"
 
-  sync_stack_files "$version"
-  log "switching $SERVICE to $version and restarting ..."
-  env_set_tag "$version"
-  compose_up || die "compose up failed; run 'rst-update.sh --rollback' to revert"
+  # From here on every failure goes back by itself; only a killed run needs --rollback.
+  local why=""
+  if ! sync_stack_files "$version"; then
+    why="could not be installed (writing the stack files failed)"
+  else
+    log "switching $SERVICE to $version and restarting ..."
+    if ! env_set_tag "$version"; then why="could not be installed (writing $ENV_FILE failed)"
+    elif ! compose_up; then why="could not be started (docker compose up failed)"
+    elif ! health_ok; then why="failed health check"
+    fi
+  fi
 
-  if health_ok; then
+  if [ -z "$why" ]; then
     log "health check passed; release $version is live"
     write_json "$INSTALLED" \
       "installed_version=$version" "previous=$prev_tag" "installed_at=$(now_iso)"
-    rm -f "$FAILED"
+    rm -f "$FAILED" "$PENDING"
     if [ "$STACK_CHANGED" = 1 ]; then
       # A changed Caddyfile is a bind-mounted file, invisible to compose's
       # config hash, so caddy needs --force-recreate; doing it first means the
@@ -525,37 +624,49 @@ do_install() {
         && compose_cmd up -d \
         || log "WARNING: the gateway is live, but applying the new stack files failed — run 'docker compose up -d --force-recreate' by hand"
     fi
+    sync_tools "$version" || true
     update_self "$version"
     own_vendor_files
     log "old image kept (never auto-pruned); use --prune-old to reclaim disk"
     return 0
   fi
 
-  # Health failed → revert the tag, restart the old image, keep the new one
-  # + logs for diagnosis, and exit non-zero (§10).
-  log "health check FAILED; rolling back to '${prev_tag:-<compose default>}'"
-  REVERTED=1
-  env_set_tag "$prev_tag"
-  restore_stack_files
-  compose_up || log "WARNING: rollback compose up also failed — manual intervention needed"
+  # Failed → revert the tag and the stack files, restart the old image, keep the new
+  # one + logs for diagnosis, and exit non-zero (§10).
+  log "release $version $why; rolling back to '${prev_tag:-<compose default>}'"
   write_json "$FAILED" \
-    "attempted_version=$version" "reverted_to=$prev_tag" "failed_at=$(now_iso)"
-  die "release $version failed health check and was rolled back (see $FAILED)"
+    "attempted_version=$version" "reverted_to=$prev_tag" "failed_at=$(now_iso)" || true
+  if restore_stack_files && env_set_tag "$prev_tag" && compose_up; then
+    REVERTED=1
+    rm -f "$PENDING"
+    die "release $version $why and was rolled back (see $FAILED)"
+  fi
+  die "release $version $why, and going back to '${prev_tag:-<compose default>}' failed too. Fix the cause \
+(docker's message is above), then run 'rst-update.sh --rollback'."
 }
 
 do_rollback() {
   lock
-  local prev; prev="$(previous_version)"
+  find_previous
+  local prev="$PREV"
   log "rolling back to previous='${prev:-<compose default>}' ..."
   local running; running="$(env_get_tag)"
   [ -n "$running" ] || { [ -f "$INSTALLED" ] && running="$(json_str "$INSTALLED" installed_version)"; } || true
   begin_record cli rollback "$running" "$prev"
+  # Until this has worked, another --rollback goes to the same version.
+  write_json "$PENDING" "attempted_version=$running" "previous=$prev" "started_at=$(now_iso)"
   env_set_tag "$prev"
-  restore_stack_files
+  if [ "$BAK_OK" = 1 ]; then
+    restore_stack_files
+  else
+    log "WARNING: no copy of the $prev stack files; keeping the current ones"
+    drop_stack_backups
+  fi
   compose_up || die "compose up failed during rollback"
   if health_ok; then
-    write_json "$INSTALLED" \
-      "installed_version=$prev" "previous=" "installed_at=$(now_iso)"
+    # No "previous": the replaced stack files are kept for one version only.
+    write_json "$INSTALLED" "installed_version=$prev" "installed_at=$(now_iso)"
+    rm -f "$PENDING"
     log "rolled back to '${prev:-<compose default>}'"
     return 0
   fi
@@ -566,6 +677,7 @@ do_prune_old() {
   [ -f "$ROLLBACK_ENV" ] || die "no rollback.env; nothing recorded to prune"
   local old; old="$(sed -n "s/^$TAG_VAR=\(.*\)$/\1/p" "$ROLLBACK_ENV")"
   [ -n "$old" ] || die "rollback.env has no previous tag (was a first install)"
+  [ "$old" != "$(env_get_tag)" ] || die "$old is the running version; nothing to prune"
   log "removing old image $IMAGE_REPO:$old ..."
   $DOCKER image rm "$IMAGE_REPO:$old" || die "docker image rm failed"
   log "pruned $IMAGE_REPO:$old"
@@ -579,7 +691,8 @@ case "${1:-install}" in
   --prune-old)  do_prune_old ;;
   # For deploy.sh
   --notes)      [ $# -eq 4 ] || die "--notes <from> <to> <file>"; show_notes "$2" "$3" "$4" ;;
+  --installed)  shift; [ $# -ge 1 ] || die "--installed is for deploy.sh"; do_installed "$@" ;;
   --record)     shift; [ $# -ge 7 ] || die "--record is for deploy.sh"; do_record "$@" ;;
-  -h|--help)    sed -n '4,47p' "$0" ;;
+  -h|--help)    sed -n '4,48p' "$0" ;;
   *)            die "unknown argument: $1 (try --help)" ;;
 esac

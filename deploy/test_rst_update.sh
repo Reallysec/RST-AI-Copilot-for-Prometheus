@@ -33,7 +33,9 @@ case "\$1" in
   # The default health probe asks docker for the container's health, since the
   # gateway publishes no port. Answer from the same health_state the curl stub
   # uses, so a test can drive either probe path identically.
-  inspect) [ "\$(cat "$d/health_state" 2>/dev/null)" = "200" ] && echo healthy || echo starting ;;
+  # Containers the test declares: ctr/<name> holds true (running) or false (stopped).
+  inspect) case "\$*" in *State.Running*) cat "$d/ctr/\${!#}" 2>/dev/null; exit \$? ;; esac
+    [ "\$(cat "$d/health_state" 2>/dev/null)" = "200" ] && echo healthy || echo starting ;;
   image) exit 0 ;;   # image rm
   *) exit 0 ;;
 esac
@@ -47,7 +49,8 @@ for a in "\$@"; do [ "\$a" = "ps" ] && { echo "deadbeefcafe"; exit 0; }; done
 ef=""; for a in "\$@"; do [ "\$prev" = "--env-file" ] && ef="\$a"; prev="\$a"; done
 tag="\$(sed -n 's/^GATEWAY_IMAGE_TAG=//p' "\$ef" 2>/dev/null | tail -1)"
 echo "up tag=\${tag:-<default>} args=\$*" >> "$d/compose.calls"
-exit 0
+[ "\$tag" != "\$(cat "$d/kill_at" 2>/dev/null)" ] || kill -9 \$PPID   # power loss, in effect
+[ "\$tag" != "\$(cat "$d/up_fails_at" 2>/dev/null)" ]
 EOF
   cat > "$d/bin/stub_curl" <<EOF
 #!/usr/bin/env bash
@@ -74,6 +77,10 @@ stage() {
   mkdir -p "$w/RST-AI-Copilot-for-Prometheus-$v/deploy"
   echo "updater-$v" > "$w/RST-AI-Copilot-for-Prometheus-$v/deploy/rst-update.sh"
   mkdir -p "$w/RST-AI-Copilot-for-Prometheus-$v/docs"
+  if [ -n "${TOOLS:-}" ]; then   # a real bundle always has these
+    mkdir -p "$w/RST-AI-Copilot-for-Prometheus-$v/scripts"
+    echo "deploy-$v" > "$w/RST-AI-Copilot-for-Prometheus-$v/deploy.sh"; echo "backup-$v" > "$w/RST-AI-Copilot-for-Prometheus-$v/scripts/backup.sh"
+  fi
   printf '## %s — 2027-01-01\n\n### Before you upgrade\n- back up %s\n\n### New\n- feature %s\n\n<!-- zh -->\n\n### 升级前请注意\n- 先备份 %s\n\n## 1.1.5 — 2026-12-30\n\n### Before you upgrade\n- check 1.1.5\n\n## 1.1.0 — 2026-12-29\n\n- old\n' "$v" "$v" "$v" "$v" \
     > "$w/RST-AI-Copilot-for-Prometheus-$v/docs/RELEASE-NOTES.md"
   tar -czf "$w/b.tar.gz" -C "$w" "RST-AI-Copilot-for-Prometheus-$v"
@@ -91,7 +98,7 @@ stage() {
 run() { # run <dir> [args...] ; exports config + returns exit code
   local d="$1"; shift
   DOCKER="$d/bin/stub_docker" COMPOSE="$d/bin/stub_compose" CURL="$d/bin/stub_curl" \
-  RELEASE_DIR="$d/release" ENV_FILE="$d/.env" COMPOSE_FILE="$d/compose.yml" \
+  RELEASE_DIR="$d/release" ENV_FILE="$d/.env" COMPOSE_FILE="${CF-$d/compose.yml}" \
   RELEASE_PUBKEY="$KEYS/pub.pem" TMPDIR="$d" RST_UPDATE_SELF="$d/rst-update.sh" \
   HEALTH_INTERVAL=0 HEALTH_TIMEOUT=2 HEALTH_STREAK=2 UPDATER_VERSION=1 \
   ${WRAP:-bash} "$SCRIPT" "$@" < "${STDIN:-/dev/null}"   # no terminal: it must not ask
@@ -177,8 +184,8 @@ d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.1.0\n' > "$d/.env"
 stage "$d" "1.2.0|e" >/dev/null                     # signed, but not a version
 run "$d" >/dev/null 2>&1 && bad "bad version: should refuse" || refused "$d" "bad version string: refused"
 
-# --- 7. staged release not newer than running is refused -------------------
-for staged in 1.2.6 1.2.9; do
+# --- 7. staged release older than running is refused (the same version: 19) ---
+for staged in 1.2.6; do
   d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.2.9\n' > "$d/.env"
   stage "$d" "$staged" >/dev/null
   if out="$(run "$d" 2>&1)"; then
@@ -372,6 +379,94 @@ RELEASE_NOTES_JSON="$(awk 'BEGIN { printf "[{\"notes_en\":\"say \\\"release_vers
 size="$(wc -c < "$d/release/staging/manifest.token" | tr -d ' ')"
 run "$d" >/dev/null 2>&1 && grep -q 'GATEWAY_IMAGE_TAG=1.2.0' "$d/.env" && [ "$size" -gt 50000 ] && [ "$size" -lt 60000 ] \
   && ok "manifest with $size bytes of notes installs" || bad "manifest with notes: size=$size $(cat "$d/.env")"
+
+# --- 15. a failed "compose up" is reverted like a failed health check --------
+# state <dir> <installed_version> <previous> <rollback tag> [dir of the records] — what updaters
+# up to 0.3.0 leave behind (they never removed rollback.env and wrote no other marker)
+state() { local s="${5:-$1/.updater}"; mkdir -p "$s"
+  [ -z "$2" ] || printf '{"installed_version":"%s","previous":"%s","installed_at":"2026-12-01T00:00:00Z"}\n' "$2" "$3" > "$s/installed.json"
+  printf 'GATEWAY_IMAGE_TAG=%s\n' "$4" > "$s/rollback.env"; }
+tag_is() { [ "$(sed -n 's/^GATEWAY_IMAGE_TAG=//p' "$1/.env")" = "$2" ]; }
+
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.1.0\n' > "$d/.env"; echo compose-1.1.0 > "$d/docker-compose.prod.yml"
+stage "$d" 1.2.0 >/dev/null; run "$d" >/dev/null 2>&1; rm -f "$d"/release/staging/*
+stage "$d" 1.3.0 >/dev/null; echo 1.3.0 > "$d/up_fails_at"; sleep 1
+out="$(run "$d" 2>&1)" && bad "up fails: should exit non-zero"
+tag_is "$d" 1.2.0 && [ "$(cat "$d/docker-compose.prod.yml")" = compose-1.2.0 ] && tail -1 "$d/compose.calls" | grep -q 'tag=1.2.0' \
+  && [ "$(hv "$d" state)" = rolled_back ] && [ "$(hv "$d" version_now)" = 1.2.0 ] && grep -q 'compose up' <<<"$(hv "$d" message)" \
+  && ok "up fails: tag, stack files and container go back by themselves" || bad "up fails: $(cat "$d/.env") $(cat "$d/docker-compose.prod.yml") $out"
+out="$(run "$d" --rollback 2>&1)" && bad "--rollback after an automatic one: should refuse" || {
+  tag_is "$d" 1.2.0 && grep -q 'already rolled back' <<<"$out" \
+    && ok "--rollback after an automatic one doesn't go a version too far" || bad "--rollback after an automatic one: $(cat "$d/.env") $out"; }
+
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.1.0\n' > "$d/.env"
+stage "$d" 1.2.0 >/dev/null; echo 1.2.0 > "$d/up_fails_at"; run "$d" >/dev/null 2>&1
+tag_is "$d" 1.1.0 && ok "up fails on the first online update: back to 1.1.0" || bad "first update, up fails: $(cat "$d/.env")"
+
+# --- 16. --rollback after an interrupted update uses the tag recorded for it --
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.1.0\n' > "$d/.env"; echo compose-1.1.0 > "$d/docker-compose.prod.yml"
+stage "$d" 1.2.0 >/dev/null; run "$d" >/dev/null 2>&1; rm -f "$d"/release/staging/*
+stage "$d" 1.3.0 >/dev/null; echo 1.3.0 > "$d/kill_at"; run "$d" >/dev/null 2>&1; rm "$d/kill_at"
+tag_is "$d" 1.3.0 || bad "kill: the update wasn't interrupted where intended"
+out="$(run "$d" --rollback 2>&1)"; grep -q "rmdir" <<<"$out" && ok "lock left by a killed run: the message says how to remove it" || bad "stale lock message"
+rmdir "$d/.updater/.lock"; run "$d" --rollback >/dev/null 2>&1
+tag_is "$d" 1.2.0 && [ "$(cat "$d/docker-compose.prod.yml")" = compose-1.2.0 ] \
+  && ok "--rollback after a killed update: the version it replaced, with its stack files" || bad "killed: $(cat "$d/.env") $(cat "$d/docker-compose.prod.yml")"
+run "$d" --rollback >/dev/null 2>&1; tag_is "$d" 1.2.0 && ok "--rollback twice stays there" || bad "--rollback twice: $(cat "$d/.env")"
+
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.3.0\n' > "$d/.env"; state "$d" 1.2.0 1.1.0 1.2.0
+echo compose-1.3.0 > "$d/docker-compose.prod.yml"; echo compose-1.2.0 > "$d/docker-compose.prod.yml.bak"
+run "$d" --rollback >/dev/null 2>&1; tag_is "$d" 1.2.0 && [ "$(cat "$d/docker-compose.prod.yml")" = compose-1.2.0 ] \
+  && ok "records of a 0.3.0 updater, up failed: back to the replaced version" || bad "0.3.0 records: $(cat "$d/.env")"
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.2.0\n' > "$d/.env"; state "$d" "" "" 1.1.0
+run "$d" --rollback >/dev/null 2>&1; tag_is "$d" 1.1.0 && ok "the same on the first online update" || bad "0.3.0 records, first update: $(cat "$d/.env")"
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.2.0\n' > "$d/.env"; state "$d" "" "" 1.1.0 "$d/release"
+run "$d" --rollback >/dev/null 2>&1; tag_is "$d" 1.1.0 && ok "the same with a 0.2.8 updater's records in release/" || bad "0.2.8 records: $(cat "$d/.env")"
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.2.0\n' > "$d/.env"; state "$d" "" "" "1.1.0|;x" "$d/release"
+run "$d" --rollback >/dev/null 2>&1; tag_is "$d" 1.2.0 && [ ! -f "$d/compose.calls" ] && ok "a hostile recorded tag is refused" || bad "hostile tag: $(cat "$d/.env")"
+
+# --- 17. a bundle installed by deploy.sh counts too --------------------------
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.1.0\n' > "$d/.env"; echo compose-1.1.0 > "$d/docker-compose.prod.yml"
+stage "$d" 1.2.0 >/dev/null; run "$d" >/dev/null 2>&1
+printf 'GATEWAY_IMAGE_TAG=1.3.0\n' > "$d/.env"; echo compose-1.3.0 > "$d/docker-compose.prod.yml"   # what deploy.sh does
+cp -r "$d" "$d.old"; cp -r "$d" "$d.after"
+run "$d" --installed 1.3.0 1.2.0 >/dev/null 2>&1
+grep -q '"installed_version":"1.3.0","previous":"1.2.0"' "$d/.updater/installed.json" && run "$d" --rollback >/dev/null 2>&1
+tag_is "$d" 1.2.0 && [ "$(cat "$d/docker-compose.prod.yml")" = compose-1.3.0 ] \
+  && ok "--rollback after an offline upgrade: one version back, no older stack files" || bad "offline: $(cat "$d/.env") $(cat "$d/docker-compose.prod.yml")"
+run "$d.old" --rollback >/dev/null 2>&1; tag_is "$d.old" 1.2.0 && [ "$(cat "$d.old/docker-compose.prod.yml")" = compose-1.3.0 ] \
+  && ok "the same when an older deploy.sh recorded nothing" || bad "offline, no record: $(cat "$d.old/.env")"
+# Offline upgrade by an older deploy.sh, then an online one whose "up" failed.
+printf 'GATEWAY_IMAGE_TAG=1.4.0\n' > "$d.after/.env"; state "$d.after" 1.2.0 1.1.0 1.3.0
+run "$d.after" --rollback >/dev/null 2>&1; tag_is "$d.after" 1.3.0 \
+  && ok "offline upgrade, then a failed online one: back to the offline version" || bad "offline + failed online: $(cat "$d.after/.env")"
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.3.0\n' > "$d/.env"; run "$d" --installed 1.3.0 >/dev/null 2>&1
+out="$(run "$d" --rollback 2>&1)" && bad "rollback on a new install: should refuse" || {
+  tag_is "$d" 1.3.0 && grep -q 'nothing to roll back' <<<"$out" && ok "--rollback on a new install: nothing to roll back" || bad "new install rollback: $out"; }
+
+# --- 18. the stack is found even when its gateway is down --------------------
+picks() { # <expected file> <name> — with $d prepared
+  : > "$d/compose.calls"; printf 'GATEWAY_IMAGE_TAG=1.2.0\n' > "$d/.env"; state "$d" 1.2.0 1.1.0 1.1.0
+  CF='' run "$d" --rollback >/dev/null 2>&1
+  grep -q -- "-f $1 " "$d/compose.calls" && ok "$2" || bad "$2: $(cat "$d/compose.calls")"; }
+N=rst-ai-copilot-for-prometheus
+d="$(make_env)"; mkdir "$d/ctr"; echo false > "$d/ctr/$N-sso-gateway"; picks docker-compose.sso.yml "stack: a stopped SSO gateway is still SSO"
+echo false > "$d/ctr/$N-gateway"; picks docker-compose.prod.yml "stack: both stopped, nothing recorded: built-in login"
+echo sso > "$d/.updater/stack"; picks docker-compose.sso.yml "stack: both stopped: the one deploy.sh started last"
+echo true > "$d/ctr/$N-gateway"; picks docker-compose.prod.yml "stack: the running one wins"
+
+# --- 19. what the operator runs by hand is updated as well --------------------
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.1.0\n' > "$d/.env"; mkdir -p "$d/scripts"; echo deploy-1.1.0 > "$d/deploy.sh"; echo backup-1.1.0 > "$d/scripts/backup.sh"
+TOOLS=1 stage "$d" 1.2.0 >/dev/null; run "$d" >/dev/null 2>&1
+[ "$(cat "$d/deploy.sh" "$d/scripts/backup.sh" "$d/deploy.sh.bak" | tr '\n' ' ')" = "deploy-1.2.0 backup-1.2.0 deploy-1.1.0 " ] && [ -x "$d/deploy.sh" ] \
+  && ok "an update brings deploy.sh and the backup scripts along" || bad "tools: $(cat "$d/deploy.sh" "$d/scripts/backup.sh")"
+# An updater up to 0.3.0 left them behind; running the new one again catches up, without a restart.
+echo deploy-1.1.0 > "$d/deploy.sh"; : > "$d/compose.calls"
+run "$d" >/dev/null 2>&1 && [ "$(cat "$d/deploy.sh")" = deploy-1.2.0 ] && [ ! -s "$d/compose.calls" ] && tag_is "$d" 1.2.0 \
+  && ok "the installed release run again: only the scripts are refreshed" || bad "tools catch-up: $(cat "$d/deploy.sh")"
+run "$d" >/dev/null 2>&1 && bad "nothing left to do: should refuse as before" || ok "once they are current, it refuses as before"
+d="$(make_env)"; printf 'GATEWAY_IMAGE_TAG=1.1.0\n' > "$d/.env"; echo deploy-1.1.0 > "$d/deploy.sh"; TOOLS=1 stage "$d" 1.2.0 >/dev/null; echo 500 > "$d/health_state"
+run "$d" >/dev/null 2>&1; [ "$(cat "$d/deploy.sh")" = deploy-1.1.0 ] && ok "a failed update leaves them alone" || bad "failed update replaced deploy.sh"
 
 rm -rf "$KEYS"
 echo "-----"

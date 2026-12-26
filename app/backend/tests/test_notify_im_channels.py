@@ -247,3 +247,45 @@ async def test_no_signature_when_no_secret(monkeypatch):
                         lambda *a, **kw: Recording(_Resp(200, {"errcode": 0})))
     await dingtalk.send("https://oapi.dingtalk.com/robot/send?access_token=x", {})
     assert "sign=" not in seen["url"]
+
+
+INVESTIGATION = {
+    "summary": "上联中断", "alert_type": "接口中断", "severity": "critical",
+    "probable_causes": [{"id": "T1", "name": "光模块老化", "evidence": "收光 -31 dBm"}, {"name": "光纤折损"}],
+    "affected_targets": [{"type": "device", "id": "core-01"}, {"type": "device", "id": "agg-05"}],
+}
+
+
+def test_an_investigation_pushes_its_cause_and_devices():
+    f = dict(payload_mod.from_finding(INVESTIGATION).fields)
+    assert f["影响对象"] == "core-01, agg-05"
+    assert f["根因"] == "光模块老化：收光 -31 dBm；光纤折损"
+
+
+def test_a_triage_cluster_keeps_its_own_field_names():
+    f = dict(payload_mod.from_finding({"severity": "warning", "root_cause": "link", "affected_assets": [
+        {"type": "device", "id": "sw-1"}]}).fields)
+    assert f["影响对象"] == "sw-1" and f["根因"] == "link"
+    # Model output: a wrong type must not break the push.
+    payload_mod.from_finding({"probable_causes": "x", "affected_targets": "y"})
+
+
+def test_the_archive_lists_the_investigated_device():
+    from backend import analysis_store
+    assert analysis_store._derive("investigation", INVESTIGATION)["subject"] == {"type": "device", "value": "core-01"}
+    old = {"affected_assets": [{"type": "device", "id": "sw-1"}]}
+    assert analysis_store._derive("investigation", old)["subject"]["value"] == "sw-1"
+
+
+@pytest.mark.parametrize("pad", range(4))
+def test_wecom_message_fits_the_byte_limit(pad):
+    p = payload_mod.Payload(kind="finding", subject="s", heading="h", severity="critical",
+                            fields=(("结论", "x" * pad + "核<" * 3000),), link="https://rst.example/v2/analysis")
+    text = wecom.render(p)["markdown"]["content"]
+    assert 4080 < len(text.encode("utf-8")) <= 4096
+    body = text.split("…")[0]
+    assert body.endswith(("核", "&lt;")) and "https://rst.example/v2/analysis" in text
+
+
+def test_wecom_leaves_a_short_message_alone():
+    assert "…" not in wecom.render(_alert())["markdown"]["content"]

@@ -82,7 +82,9 @@ async def explain_result(question: str, query: dict[str, Any], result: list[dict
                          total: int | None = None) -> dict[str, Any]:
     masker = await label_masker()
     series = [summarize_series(s) for s in result[:MAX_SERIES]]
-    masker.learn_deep([s["metric"] for s in series], query, question)
+    masker.learn_deep([s["metric"] for s in series], query)
+    masker.learn_text(question)
+    masker.learn_expr(*query.values())
     question, query = masker.mask_text(question), masker.mask_obj(query)
     masked = [{**s, "metric": masker.mask_labels(s["metric"])} for s in series]
     prompt = build_explain_result_prompt(question, query, masked,
@@ -98,7 +100,7 @@ async def _run(system: str, user_prompt: str, masker: LabelMasker, retrieval: st
     """LLM call + normalize; a provider failure or unparseable reply degrades
     to a structurally valid result flagged `degraded` (raw output stays in the log)."""
     user_prompt, sources = await augment_prompt_sources(user_prompt, top_k=3,
-                                                        retrieval_query=retrieval)
+                                                        retrieval_query=retrieval, masker=masker)
     raw = ""
     try:
         resp, _provider = await get_router().chat_completion(

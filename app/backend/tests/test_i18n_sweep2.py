@@ -35,7 +35,7 @@ def test_embedding_model_required():
 
 
 def test_explain_fallback(monkeypatch):
-    async def no_rag(prompt, top_k=3, retrieval_query=None):
+    async def no_rag(prompt, top_k=3, retrieval_query=None, masker=None):
         return prompt, []
 
     def broken_router():

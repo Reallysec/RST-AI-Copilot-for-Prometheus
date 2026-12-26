@@ -55,3 +55,16 @@ def test_user_management_is_audited(monkeypatch):
 
 async def _async(v):
     return v
+
+
+def test_new_events_use_success_or_error_only():
+    """The audit page counts failures; a second word for "error" is how they went missing."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    # ee/license_routes.py is changed separately.
+    files = [p for p in root.rglob("*.py") if "tests" not in p.parts and p.name != "license_routes.py"]
+    bad = [f"{p.name}: {line.strip()}" for p in files for line in p.read_text(encoding="utf-8").splitlines()
+           if re.search(r"(outcome\b.*|_audit\(.*)[\"'](fail|failure|failed)[\"']", line)
+           and p.name != "audit.py"]
+    assert not bad, bad

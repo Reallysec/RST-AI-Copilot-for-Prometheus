@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { setUserScope } from '@/lib/userScope'
 import { apiErrorMessage } from '@/locales/errors'
 
 export interface MeResponse {
@@ -44,6 +45,8 @@ export async function fetchMe(): Promise<MeResponse> {
   // 记下已解析的那一份，`useMe` 拿它当初值。壳的 beforeLoad 在渲染任何一页
   // 之前就 await 过这个函数，所以到这里时它几乎总是已经有值的。
   _meValue = me
+  // 本机缓存按用户分开；要在任何一页读缓存之前定下来是谁。
+  setUserScope(me)
   return me
 }
 

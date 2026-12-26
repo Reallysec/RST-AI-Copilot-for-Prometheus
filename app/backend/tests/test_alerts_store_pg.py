@@ -102,3 +102,22 @@ def test_ack_and_mtta_mttr(pg):
     assert c.get("/api/alerts/mtt?by=severity").json()["groups"]
     assert c.get("/api/alerts/mtt?by=bad-name").status_code == 400
     assert c.get("/api/alerts/f1").json()["acked_at"]
+
+
+def test_a_new_firing_needs_a_new_ack(pg):
+    from backend.alerts import metrics
+
+    def fire(at: str) -> None:
+        store.sync([store.normalize({**am_alert("f1", "InterfaceDown", "sw-01"), "startsAt": at})])
+
+    fire("2026-12-01T00:00:00Z")
+    assert store.ack(["f1"], "alice") == 1
+    fire("2026-12-01T00:00:00Z")  # the same firing, seen by the next poll
+    assert store.get_alert("f1")["acked_by"] == "alice"
+    store.sync([])
+    fire("2026-12-20T00:00:00Z")
+    a = store.get_alert("f1")
+    assert a["acked_at"] is None and a["acked_by"] is None
+    assert metrics.mtta_mttr()["acked"] == 0
+    assert store.ack(["f1"], "bob") == 1
+    assert store.get_alert("f1")["acked_by"] == "bob" and metrics.mtta_mttr()["mtta_seconds"] > 0

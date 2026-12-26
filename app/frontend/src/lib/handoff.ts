@@ -8,8 +8,11 @@
  * channel (which is only question/index/dsl for the 查询页 (ChatPage)).
  *
  * One-shot: the target page consumes it on mount and clears it. Keyed by
- * target route so two handoffs to different pages don't collide.
+ * target route so two handoffs to different pages don't collide, and by user so
+ * one left behind is not picked up by the next person who signs in on this tab.
  */
+
+import { userKey } from '@/lib/userScope'
 
 const KEY_PREFIX = 'rst-handoff:'
 
@@ -32,8 +35,10 @@ export function setHandoff<T extends HandoffTarget>(
   target: T,
   payload: HandoffPayloads[T],
 ): void {
+  const key = userKey(KEY_PREFIX + target)
+  if (!key) return
   try {
-    sessionStorage.setItem(KEY_PREFIX + target, JSON.stringify(payload))
+    sessionStorage.setItem(key, JSON.stringify(payload))
   } catch {
     // sessionStorage can be unavailable (private mode) — handoff just no-ops.
   }
@@ -42,10 +47,12 @@ export function setHandoff<T extends HandoffTarget>(
 export function takeHandoff<T extends HandoffTarget>(
   target: T,
 ): HandoffPayloads[T] | null {
+  const key = userKey(KEY_PREFIX + target)
+  if (!key) return null
   try {
-    const raw = sessionStorage.getItem(KEY_PREFIX + target)
+    const raw = sessionStorage.getItem(key)
     if (!raw) return null
-    sessionStorage.removeItem(KEY_PREFIX + target)
+    sessionStorage.removeItem(key)
     return JSON.parse(raw) as HandoffPayloads[T]
   } catch {
     return null

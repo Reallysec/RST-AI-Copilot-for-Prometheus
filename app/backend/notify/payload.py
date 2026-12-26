@@ -133,8 +133,30 @@ def from_report(report: dict[str, Any], *, base_url: str = "") -> Payload:
     )
 
 
+def affected(finding: dict[str, Any]) -> list[Any]:
+    """What a finding says is affected: an investigation calls it ``affected_targets``,
+    a triage cluster ``affected_assets``."""
+    v = finding.get("affected_targets") or finding.get("affected_assets")
+    return v if isinstance(v, list) else []
+
+
+def root_cause(finding: dict[str, Any]) -> str:
+    """``root_cause`` of a triage cluster, or an investigation's ``probable_causes``,
+    most likely first."""
+    if finding.get("root_cause"):
+        return str(finding["root_cause"])
+    causes = finding.get("probable_causes")
+    out = []
+    for c in causes if isinstance(causes, list) else []:
+        if isinstance(c, dict):
+            c = output_lang.t("：", ": ").join(str(c[k]) for k in ("name", "evidence") if c.get(k))
+        if c:
+            out.append(str(c))
+    return output_lang.t("；", "; ").join(out)
+
+
 def _affected(finding: dict[str, Any]) -> str:
-    ids = [str(a.get("id")) for a in finding.get("affected_assets") or [] if isinstance(a, dict) and a.get("id")]
+    ids = [str(a.get("id")) for a in affected(finding) if isinstance(a, dict) and a.get("id")]
     for k in ("instance", "device"):
         if finding.get(k):
             ids.insert(0, str(finding[k]))
@@ -151,12 +173,12 @@ def from_finding(finding: dict[str, Any], *, base_url: str = "") -> Payload:
     subject = str(finding.get("title") or finding.get("alertname") or finding.get("alert_type")
                   or t("调查结论", "Investigation finding"))
     fields: list[tuple[str, str]] = [(t("严重度", "Severity"), severity.upper())]
-    affected = _affected(finding)
-    if affected:
-        fields.append((t("影响对象", "Affected"), affected))
-    for key, zh, en in (("summary", "结论", "Conclusion"), ("root_cause", "根因", "Root cause")):
-        if finding.get(key):
-            fields.append((t(zh, en), str(finding[key])[:600]))
+    if who := _affected(finding):
+        fields.append((t("影响对象", "Affected"), who))
+    for text, zh, en in ((finding.get("summary"), "结论", "Conclusion"),
+                         (root_cause(finding), "根因", "Root cause")):
+        if text:
+            fields.append((t(zh, en), str(text)[:600]))
     actions = [str(a) for a in finding.get("recommended_actions") or [] if str(a).strip()][:3]
     if actions:
         fields.append((t("建议", "Recommendation"), "；".join(actions)))

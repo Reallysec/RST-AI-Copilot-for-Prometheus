@@ -76,7 +76,7 @@ export function CapacityPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Select value={fitWindow} onValueChange={(v) => setFitWindow(String(v))}>
-              <SelectTrigger className="w-[130px]" aria-label={t('capWindow')}>
+              <SelectTrigger aria-label={t('capWindow')}>
                 <SelectValue>{(v) => `${t('capWindow')} ${String(v)}`}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -84,7 +84,7 @@ export function CapacityPage() {
               </SelectContent>
             </Select>
             <Select value={String(horizon)} onValueChange={(v) => setHorizon(Number(v))}>
-              <SelectTrigger className="w-[130px]" aria-label={t('capHorizon')}>
+              <SelectTrigger aria-label={t('capHorizon')}>
                 <SelectValue>{(v) => t('capHorizonDays', { n: String(v) })}</SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -136,18 +136,19 @@ export function CapacityPage() {
                         className="cursor-pointer"
                         onClick={() => setSelected(i)}
                       >
-                        <TableCell>
+                        {/* 数字列按内容取宽，剩下的都给对象：长接口名折行，描述截断，最后一列不会被挤出去。 */}
+                        <TableCell className="w-full max-w-0 min-w-40 whitespace-normal">
                           <span className="block text-xs text-muted-foreground">{t(`capKind_${i.kind}` as NetworkKey)}</span>
                           {/* 整行可点只照顾了鼠标；目标名做成按钮，键盘和读屏也能选中，选中态进 aria-pressed。 */}
                           <button
                             type="button"
                             aria-pressed={isSel}
-                            className="rounded-sm text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                            className="max-w-full rounded-sm text-left font-medium break-words outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                             onClick={(e) => { e.stopPropagation(); setSelected(i) }}
                           >
                             {target(i)}
                           </button>
-                          {i.ifAlias ? <span className="block truncate text-xs text-muted-foreground">{i.ifAlias}</span> : null}
+                          {i.ifAlias ? <span className="block truncate text-xs text-muted-foreground" title={i.ifAlias}>{i.ifAlias}</span> : null}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{formatCapacityValue(i.kind, i.current)}</TableCell>
                         <TableCell className="text-right tabular-nums">{formatCapacityValue(i.kind, i.threshold)}</TableCell>

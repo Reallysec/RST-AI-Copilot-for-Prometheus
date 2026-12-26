@@ -26,6 +26,8 @@ export type CommonKey =
   | 'stEscalated'
   // 同步降级
   | 'syncWarning'
+  // 处置状态被后端拒绝（403），页面上已经退回原样
+  | 'statusDenied'
   // 相对时间（查询历史、处置手册两处共用）
   | 'justNow'
   | 'minutesAgo'
@@ -86,6 +88,7 @@ export const commonCopy = {
 
     syncWarning:
       '{what}未能同步到服务端，当前仅本机可见，团队其他成员看不到。请检查网关和数据库是否可用、是否已登录。',
+    statusDenied: '当前账号不能修改处置状态，已恢复原来的状态。',
 
     justNow: '刚刚',
     minutesAgo: '{n} 分钟前',
@@ -140,6 +143,7 @@ export const commonCopy = {
 
     syncWarning:
       '{what} could not be synced to the server. It is visible on this machine only — the rest of the team cannot see it. Check that the gateway and its database are up, and that you are signed in.',
+    statusDenied: 'This account cannot change the status. The previous status is back.',
 
     justNow: 'just now',
     minutesAgo: '{n} min ago',

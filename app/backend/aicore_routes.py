@@ -115,7 +115,7 @@ def _audit_generate(request: Request, out: dict[str, Any], conv_id: str, prior: 
         "generate", index="prometheus", user=current_user(request),
         license_status=ls.get_state()["status"], prompt_version=prompt_version(),
         duration_ms=int((time.perf_counter() - start) * 1000),
-        outcome="success" if out.get("query") and not out.get("validation_error") else "fail",
+        outcome="success" if out.get("query") and not out.get("validation_error") else "error",
         error=out.get("validation_error"),
         extra={"confidence": out.get("confidence"), "provider": out.get("provider"),
                "repaired": out.get("repaired"), "query_is_null": out.get("query") is None,

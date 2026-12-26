@@ -26,7 +26,7 @@ const record = (id: string, from: string, to: string, extra = {}) => ({
 async function mock(page: Page, notes: object, notice: object | null = null, staged = true) {
   let current = notice
   await page.addInitScript(() => {
-    localStorage.setItem('rst.uiPrefs', JSON.stringify({ lang: 'zh', updatedAt: Date.now() }))
+    localStorage.setItem('rst.lang', 'zh')
   })
   await page.route((url) => url.pathname.startsWith('/api/') || url.pathname === '/readyz', (r) => {
     const path = new URL(r.request().url()).pathname

@@ -9,6 +9,7 @@ import { api } from '@/lib/api'
 import {
   alertsApi, type ManagedRule, type PromRule, type RulePackStatus, type RulesDir, type RuleValidation, type RuleVersion,
 } from '@/lib/alertsApi'
+import { takeHandoff } from '@/lib/handoff'
 import { EMPTY_FORM, formToRule, ruleToForm, type RuleForm } from '@/lib/ruleForm'
 import { useT, uiLocale } from '@/lib/i18n'
 import { severityLabel } from '@/lib/severity'
@@ -140,6 +141,12 @@ function EditorTab({ onSubmitted }: { onSubmitted: () => void }) {
   const [validation, setValidation] = useState<RuleValidation | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [advOpen, setAdvOpen] = useState(false)
+
+  // 调查弹窗「转成告警规则」带过来的故障描述。
+  useEffect(() => {
+    const h = takeHandoff('detection-rule')
+    if (h) setQuestion(h.question)
+  }, [])
 
   const patch = (p: Partial<RuleForm>) => { setForm((f) => ({ ...f, ...p })); setValidation(null) }
 

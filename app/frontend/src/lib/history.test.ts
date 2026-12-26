@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Anhui Reallysec Information Technology Ltd.
 import { afterEach, expect, test, vi } from 'vitest'
 import { loadHistory } from './history'
+import { setUserScope } from './userScope'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -12,7 +13,8 @@ test('loadHistory migrates Elastic-era entries: dsl → promql, index dropped', 
     { id: 'b', ts: 1, question: 'new', promql: q },
     { id: 'c', ts: 0, index: 'no-question' },
   ]
-  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(stored) })
+  vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(stored), setItem: () => {}, removeItem: () => {} })
+  setUserScope({ authenticated: true, login_enabled: true, sso_enabled: false, user: { username: 'alice' } })
 
   const got = loadHistory()
 

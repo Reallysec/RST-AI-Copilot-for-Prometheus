@@ -71,10 +71,10 @@ async def _write(request: Request, action: str, fn, **extra: Any):
     try:
         out = await fn()
     except ApiError as e:
-        _audit(request, action, "fail", error=e.code, **extra)
+        _audit(request, action, "error", error=e.code, **extra)
         raise
     except ValueError as e:
-        _audit(request, action, "fail", **extra)
+        _audit(request, action, "error", **extra)
         raise ApiError("invalid_request", reason=e)
     _audit(request, action, **extra)
     return out
@@ -134,7 +134,7 @@ async def test_target(target_id: str, request: Request) -> dict[str, Any]:
     except ChannelError as e:
         # Unreachable is a normal answer here, not a 500 — the UI shows the text.
         result = {"ok": False, "error": outbox._scrub(e)}
-    _audit(request, acts.NOTIFY_TARGET_TEST, "success" if result["ok"] else "fail", target_id=target_id)
+    _audit(request, acts.NOTIFY_TARGET_TEST, "success" if result["ok"] else "error", target_id=target_id)
     return result
 
 

@@ -7,8 +7,10 @@ revocation surfacing, feature_keyring caching, next_heartbeat clamping) lives in
 the shared SDK ``rstlic_lifecycle.LicenseLifecycle.heartbeat_if_due``, driven via
 ``ee/licensing.perform_heartbeat``. This module is only the asyncio scheduler.
 
-Cadence: every 24h on success, every 5min on failure (so a license-server
-recovery — or a server-side revoke — is picked up promptly). The lifecycle's
+Cadence: every 24h on success, every 5min on failure, which includes a due
+heartbeat that got no trusted reply (so a license-server recovery — or a
+server-side revoke — is picked up promptly). After a confirmed revocation the
+5-minute ticks go on, but ``perform_heartbeat`` asks the server only hourly. The lifecycle's
 ``in_offline_grace`` is what eventually locks generative use after a sustained
 outage; see ``ee/licensing._compute_status``.
 """
@@ -24,29 +26,36 @@ HEARTBEAT_INTERVAL_SECONDS = 24 * 3600
 HEARTBEAT_RETRY_SECONDS = 5 * 60
 
 _task: asyncio.Task | None = None
+# The failure already warned about: an outage is retried every 5 minutes, so only
+# a new kind of failure is worth another WARNING. Kind = the text before the first
+# colon; the details behind it can differ on every try.
+_last_error: str | None = None
 
 
 async def heartbeat_once() -> bool:
     """Run one heartbeat cycle. Returns True on success / not-due, False on a
     hard failure (revoked or transport error)."""
+    global _last_error
     ok = await ls.perform_heartbeat()
     # Update + content-pack check rides the same loop for every edition (GitHub,
     # not the license server); it throttles itself to once a day.
     await ls.check_for_update(max_age_seconds=HEARTBEAT_INTERVAL_SECONDS)
     if ok:
+        _last_error = None
         logger.info("heartbeat_ok", extra={"license_id": ls.get_license_id()})
     elif ls.get_license_id() is None:
         # 没激活就没有心跳可打;每次启动一条 license_id=null error=null 的 WARNING
         # 只会让客户去查一个不存在的问题。
         logger.info("heartbeat_skipped_unactivated")
     else:
-        logger.warning(
+        error = ls.get_state().get("last_heartbeat_error")
+        kind = str(error).split(":")[0]
+        logger.log(
+            logging.INFO if kind == _last_error else logging.WARNING,
             "heartbeat_not_ok",
-            extra={
-                "license_id": ls.get_license_id(),
-                "error": ls.get_state().get("last_heartbeat_error"),
-            },
+            extra={"license_id": ls.get_license_id(), "error": error},
         )
+        _last_error = kind
     return ok
 
 

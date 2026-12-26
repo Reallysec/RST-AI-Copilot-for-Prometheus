@@ -60,7 +60,7 @@ async def interpret(report: dict[str, Any]) -> dict[str, Any]:
     user_prompt = _build_user_prompt(masker.mask_obj(report))
     retrieval_query = _build_retrieval_query(masker.mask_obj(problem_checks))
     user_prompt, rag_used = await augment_prompt_meta(
-        user_prompt, top_k=3, retrieval_query=retrieval_query
+        user_prompt, top_k=3, retrieval_query=retrieval_query, masker=masker
     )
 
     system_prompt = prompts.platform_interpret_system_prompt()

@@ -17,7 +17,8 @@ Event shape (stored whole in `doc`, returned as-is by `query_events`):
       "license_status": "valid|expiring|...",
       "prompt_version": "v3-2026-04-30" | null,
       "duration_ms": 1234,
-      "outcome": "success|fail|error",
+      "outcome": "success|error",      ← rows up to 0.3.0 may also hold
+                                          "fail" / "failure"
       "error": "..."  (if failed),
       "extra": {...}   (action-specific fields)
     }
@@ -247,7 +248,9 @@ def _query_blocking(lo, hi, action, user, target, outcome, size, offset) -> dict
                          "step": histogram_interval(lo, hi)}
     for col, val in (("action", action), ("username", user), ("target", target),
                      ("outcome", outcome)):
-        if val:
+        if col == "outcome" and val == "failed":  # whatever a failure was called when it was written
+            where.append("outcome <> 'success'")
+        elif val:
             where.append(f"{col} = %({col})s")
             p[col] = val
     w = " AND ".join(where)
@@ -268,7 +271,7 @@ def _query_blocking(lo, hi, action, user, target, outcome, size, offset) -> dict
         for b, c, f in db.run(
             f"WITH e AS (SELECT date_bin(%(step)s, ts, 'epoch'::timestamptz) AS b, outcome"
             f"           FROM {TABLE} WHERE {w})"
-            " SELECT g.b, count(e.b), count(e.b) FILTER (WHERE e.outcome = 'error')"
+            " SELECT g.b, count(e.b), count(e.b) FILTER (WHERE e.outcome <> 'success')"
             " FROM generate_series(date_bin(%(step)s, %(lo)s::timestamptz, 'epoch'::timestamptz),"
             "                      %(hi)s::timestamptz, %(step)s) AS g(b)"
             " LEFT JOIN e ON e.b = g.b GROUP BY g.b ORDER BY g.b",
@@ -301,6 +304,7 @@ async def query_events(
     size: int = 50, offset: int = 0,
 ) -> dict:
     """Page of events (newest first) + a summary over the WHOLE filtered window.
+    `outcome="failed"` means every outcome but success; any other value matches exactly.
     Default window: the last 24h. Raises ApiError on bad times / DB failure."""
     from .api_errors import ApiError
 

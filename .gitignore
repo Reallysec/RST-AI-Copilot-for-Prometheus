@@ -31,6 +31,8 @@ app/dashboards.yml
 # 容器硬件指纹源,deploy.sh 生成,每个部署独有
 state/
 .updater/
+# 写给 Prometheus 的规则文件,compose 挂载
+/prom-rules/
 
 # ── Python ──────────────────────────────────────────────────────────
 __pycache__/

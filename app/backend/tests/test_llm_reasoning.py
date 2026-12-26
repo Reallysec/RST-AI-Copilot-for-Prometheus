@@ -206,10 +206,10 @@ def _collect(monkeypatch, router):
     monkeypatch.setattr("backend.llm.get_router", lambda: router)
     monkeypatch.setattr("backend.llm.llm_available", lambda: True)
 
-    async def _msgs(question, prior, examples=None):
+    async def _msgs(question, prior, examples=None, masker=None):
         return [{"role": "user", "content": question}], [], []
 
-    async def _valid(q):
+    async def _valid(q, masker=None):
         return {"ok": True, "error": None, "unverified": False, "missing_metrics": []}
 
     monkeypatch.setattr("backend.llm.build_messages", _msgs)

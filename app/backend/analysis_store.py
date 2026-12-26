@@ -76,7 +76,8 @@ def _derive(kind: str, doc: dict) -> dict:
             "subject": {"type": "query", "value": _clip(doc.get("question"), 120)},
         }
     # investigation
-    assets = doc.get("affected_assets") if isinstance(doc.get("affected_assets"), list) else []
+    assets = doc.get("affected_targets") or doc.get("affected_assets")
+    assets = assets if isinstance(assets, list) else []
     first = assets[0] if assets and isinstance(assets[0], dict) else {}
     sev = doc.get("severity")
     return {

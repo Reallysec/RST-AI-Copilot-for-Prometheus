@@ -29,6 +29,7 @@ from typing import Any
 import yaml
 
 from . import prom_client
+from .field_masking import LabelMasker
 
 logger = logging.getLogger("rst.metric_dict")
 
@@ -317,8 +318,9 @@ async def present_metric_names() -> set[str] | None:
 
 
 async def label_values_block() -> str:
-    """Live values of the low-cardinality target labels (vendor/role/site/model).
-    Not sensitive (no addresses, hostnames or users), so they go to the model unmasked."""
+    """Live values of the low-cardinality target labels (vendor/role/site/model). The
+    model filters on them, so they stay readable; prompt_context masks an address or a
+    known device name among them."""
     parts = []
     for label in ("vendor", "role", "site", "model"):
         try:
@@ -330,8 +332,9 @@ async def label_values_block() -> str:
     return ("当前 Prometheus 里实际存在的标签取值：\n" + "\n".join(parts)) if parts else ""
 
 
-async def prompt_context(question: str, lang: str = "zh") -> dict[str, Any]:
-    """Everything the NL→PromQL prompt needs about this deployment.
+async def prompt_context(question: str, lang: str = "zh", masker: LabelMasker | None = None) -> dict[str, Any]:
+    """Everything the NL→PromQL prompt needs about this deployment. `question` is the
+    real one: it only picks the entries and is not repeated in the text.
     Returns {"text": str, "metrics": [names], "fingerprint": str}."""
     present = await present_metric_names()
     picked = relevant(question, present=present)
@@ -341,7 +344,9 @@ async def prompt_context(question: str, lang: str = "zh") -> dict[str, Any]:
             lines += ["", block]
     lv = await label_values_block()
     if lv:
-        lines += ["", lv]
+        masker = masker or LabelMasker()
+        masker.learn_deep(lv)
+        lines += ["", masker.mask_text(lv)]
     lines += ["", "相关指标（来自指标字典；只用这里或 Prometheus 里真实存在的指标名）："]
     # Few-shot from the dictionary: the examples closest to the question, two
     # for the most relevant entries, one for the rest.

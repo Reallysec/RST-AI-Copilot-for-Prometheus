@@ -18,6 +18,7 @@ import { Badge } from '@/components/reui/badge'
 import { Frame, FrameFooter, FrameHeader, FramePanel, FrameTitle } from '@/components/reui/frame'
 import { IconTile } from '@/components/reui/icon-tile'
 import { PageHeader } from '@/components/shell/page-header'
+import { GatedButton } from '@/components/gated-button'
 import { useGate } from '@/hooks/useGate'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -246,9 +247,11 @@ export function LicensePage() {
           <ActivatedCard
             state={state!}
             busy={submitting}
+            // 展开更换许可时，激活卡自己会显示错误。
+            error={replacing ? null : error}
             onDeactivate={() => void onDeactivate()}
             replacing={replacing}
-            onToggleReplace={() => setReplacing((v) => !v)}
+            onToggleReplace={() => { setError(null); setReplacing((v) => !v) }}
           />
           {/* Already-activated hosts can still paste a NEW key to swap or renew
               (renewal = the license server signs a longer-dated token; the
@@ -423,10 +426,11 @@ function daysLeft(expiry: string | null | undefined): number | null {
  * 撤销（走确认框，后果写在确认框里，不再常驻一行说明）。
  */
 function ActivatedCard({
-  state, busy, onDeactivate, replacing, onToggleReplace,
+  state, busy, error, onDeactivate, replacing, onToggleReplace,
 }: {
   state: LicenseState
   busy: boolean
+  error: string | null
   onDeactivate: () => void
   replacing: boolean
   onToggleReplace: () => void
@@ -509,12 +513,18 @@ function ActivatedCard({
             </Collapsible>
           </FramePanel>
           <FrameFooter className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
+            {error && (
+              <Alert variant="destructive" className="w-full">
+                <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} className="size-4" />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
             <Button variant="outline" size="sm" aria-expanded={replacing} onClick={onToggleReplace}>
               {t('secSwap')}
             </Button>
-            <Button variant="outline" size="sm" onClick={onDeactivate} disabled={busy}>
+            <GatedButton gate="admin" variant="outline" size="sm" onClick={onDeactivate} disabled={busy}>
               {t('deactivate')}
-            </Button>
+            </GatedButton>
           </FrameFooter>
         </Frame>
       </section>

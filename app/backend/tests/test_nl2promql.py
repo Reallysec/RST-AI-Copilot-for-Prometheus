@@ -107,7 +107,7 @@ class _Router:
 
 
 def _stub_validation(monkeypatch, verdicts: dict[str, dict]):
-    async def validate_query(q):
+    async def validate_query(q, masker=None):
         return {"ok": True, "error": None, "unverified": False, "missing_metrics": [],
                 **verdicts.get(q["expr"], {})}
     monkeypatch.setattr(llm, "validate_query", validate_query)

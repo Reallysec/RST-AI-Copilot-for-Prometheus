@@ -97,7 +97,7 @@ async def generate(req: GenerateRequest, request: Request) -> dict[str, Any]:
         result = await generate_detection_rule(req.question, req.index, req.rule_type_hint,
                                                req.reasoning)
     except ValueError as e:
-        _audit(A.RULE_GENERATE, request, outcome="fail", error=str(e), started=started)
+        _audit(A.RULE_GENERATE, request, outcome="error", error=str(e), started=started)
         raise ApiError("detection_rule_rejected", 422, reason=e) from e
     except Exception as e:  # noqa: BLE001
         _audit(A.RULE_GENERATE, request, outcome="error", error=str(e), started=started)
@@ -133,7 +133,7 @@ async def submit(body: RuleBody, request: Request) -> dict[str, Any]:
     _need_db()
     v = await alert_rules.validate(body.rule)
     if not v["ok"]:
-        _audit(A.RULE_SUBMIT, request, outcome="fail", error="; ".join(v["errors"]),
+        _audit(A.RULE_SUBMIT, request, outcome="error", error="; ".join(v["errors"]),
                extra={"rule": body.rule})
         raise ApiError("rule_invalid", 422, reason="; ".join(v["errors"]))
     row = await asyncio.to_thread(alert_rules.insert, body.rule, source=body.source,
@@ -162,7 +162,7 @@ async def approve(rid: str, request: Request) -> dict[str, Any]:
         v = await alert_rules.validate(row["rule"])
         if not v["ok"] or v["unverified"]:
             reason = "; ".join(v["errors"]) or "Prometheus unreachable: expression not verified"
-            _audit(A.RULE_DEPLOY, request, target=rid, outcome="fail", error=reason)
+            _audit(A.RULE_DEPLOY, request, target=rid, outcome="error", error=reason)
             raise ApiError("rule_invalid", 422, reason=reason)
         active = await asyncio.to_thread(alert_rules.active)
         ids = [r["id"] for r in active] + [rid]

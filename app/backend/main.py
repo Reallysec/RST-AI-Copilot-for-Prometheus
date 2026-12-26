@@ -1460,12 +1460,12 @@ async def save_settings(req: dict, request: Request):
         raise
     except ValueError as e:
         await audit.write_event(
-            A.SETTINGS_SAVE, user=user, outcome="failure", error=str(e), extra={"keys": keys}
+            A.SETTINGS_SAVE, user=user, outcome="error", error=str(e), extra={"keys": keys}
         )
         raise ApiError("invalid_request", reason=e)
     except Exception as e:  # noqa: BLE001
         await audit.write_event(
-            A.SETTINGS_SAVE, user=user, outcome="failure", error=str(e), extra={"keys": keys}
+            A.SETTINGS_SAVE, user=user, outcome="error", error=str(e), extra={"keys": keys}
         )
         raise ApiError("save_failed", 500, reason=e)
 

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useThinking } from '@/hooks/useThinking'
 import { useNavigate } from '@tanstack/react-router'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { toast } from 'sonner'
 import { AlertCircleIcon, BellRingIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, Cancel01Icon, CopyIcon, Download01Icon, FileTextIcon, Loading03Icon, Share01Icon, ShieldAlertIcon, ShieldCheckIcon, SquareLock02Icon } from '@hugeicons/core-free-icons'
 import { GatedButton } from '@/components/gated-button'
 import { useGate } from '@/hooks/useGate'
@@ -25,16 +26,18 @@ import {
   TimelineSeparator, TimelineTitle,
 } from '@/components/reui/timeline'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { feishuDelivered } from '@/lib/feishuReport'
 import { setHandoff } from '@/lib/handoff'
 import {
   getStatusLocal,
   loadStatuses,
   saveStatus,
+  statusFor,
   statusLabel,
   STATUS_ORDER,
   type TriageStatus,
 } from '@/lib/triageStatus'
-import { useT } from '@/lib/i18n'
+import { useT, translate } from '@/lib/i18n'
 import { cn, formatBytes } from '@/lib/utils'
 import { commonCopy } from '@/locales/common'
 import { dialogsCopy } from '@/locales/dialogs'
@@ -69,7 +72,8 @@ export interface InvestigationDialogProps {
    * dialog then reads and writes THAT one. 查询页 (ChatPage) — an arbitrary ES doc with
    * no list behind it — passes neither and keeps the standalone `inv:` key. */
   dispo?: TriageStatus | null
-  onDispoChange?: (next: TriageStatus) => void
+  /** Resolves to false when the mark was refused and taken back. */
+  onDispoChange?: (next: TriageStatus) => Promise<boolean>
 }
 
 export function InvestigationDialog({
@@ -114,8 +118,10 @@ export function InvestigationDialog({
   const [localDispo, setLocalDispo] = useState<TriageStatus | null>(null)
   const dispo = delegated ? dispoProp ?? null : localDispo
   const dispoKey = data ? investigationKey(index, data) : null
+  // The key names the subject, not one firing of it; see lib/triageStatus.
+  const startsAt = typeof doc?.startsAt === 'string' ? doc.startsAt : null
   // 发送报告到飞书 (cloud doc + group).
-  const [feishuState, setFeishuState] = useState<'idle' | 'sending' | 'done'>('idle')
+  const [feishuState, setFeishuState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
   const [feishuMsg, setFeishuMsg] = useState<string | null>(null)
 
   useEffect(() => {
@@ -152,9 +158,9 @@ export function InvestigationDialog({
   // when the caller owns it — its value is already the authoritative one.
   useEffect(() => {
     if (delegated || !dispoKey) return
-    setLocalDispo(getStatusLocal(dispoKey)) // instant paint from local cache
-    void loadStatuses().then((all) => { if (all[dispoKey]) setLocalDispo(all[dispoKey]) })
-  }, [delegated, dispoKey])
+    setLocalDispo(getStatusLocal(dispoKey, startsAt)) // instant paint from local cache
+    void loadStatuses().then((all) => setLocalDispo(statusFor(all, dispoKey, startsAt)))
+  }, [delegated, dispoKey, startsAt])
 
   function onToDetectionRule() {
     if (!data) return
@@ -193,14 +199,18 @@ export function InvestigationDialog({
     }
   }
 
-  function onChangeDispo(next: TriageStatus) {
+  async function onChangeDispo(next: TriageStatus) {
     const prev = dispo
     if (delegated) {
-      onDispoChange!(next)
+      if (!(await onDispoChange!(next))) return
     } else {
       if (!dispoKey) return
       setLocalDispo(next)
-      void saveStatus(dispoKey, next)
+      if ((await saveStatus(dispoKey, next, startsAt)) === 'denied') {
+        setLocalDispo(prev)
+        toast.error(translate(commonCopy, 'statusDenied'))
+        return
+      }
     }
     // 升级 → 询问是否推送值班；复用「推送结论」派发（同一批订阅目标）。
     if (next === 'escalated' && prev !== 'escalated' && notifyState !== 'sending' && notifyState !== 'sent') {
@@ -220,7 +230,8 @@ export function InvestigationDialog({
       // One composed action: create the shareable doc AND announce its link to
       // the group (the backend puts doc_url inside the group card), so the two
       // halves read as a single "publish the report" intent rather than two
-      // separate noises. Re-click is guarded below (button locks after success).
+      // separate noises. Re-click is guarded below (button locks after
+      // success, or once the doc exists: sending again would create a second one).
       const res = await api.reportToFeishu({
         title: t('invReportTitle', { alertType: data.alert_type ?? '' }).trim(),
         markdown: r.markdown ?? '',
@@ -232,11 +243,11 @@ export function InvestigationDialog({
       if (res.doc_url) parts.push(t('invFeishuDoc', { url: res.doc_url }))
       if (res.dispatched > 0) parts.push(t('invFeishuAnnounced', { n: res.dispatched }))
       if (res.errors?.length) parts.push(res.errors.join('；'))
-      setFeishuMsg(parts.join(' · ') || t('invFeishuSubmitted'))
+      setFeishuMsg(parts.join(' · ') || t('invFeishuFailed'))
+      setFeishuState(feishuDelivered(res) ? 'done' : 'error')
     } catch (e) {
       setFeishuMsg((e as ApiError).message || t('invFeishuFailed'))
-    } finally {
-      setFeishuState('done')
+      setFeishuState('error')
     }
   }
 
@@ -346,7 +357,7 @@ export function InvestigationDialog({
               )}
               <InvestigationNextSteps
                 dispo={dispo}
-                onChangeDispo={onChangeDispo}
+                onChangeDispo={(s) => void onChangeDispo(s)}
                 onToDetectionRule={onToDetectionRule}
                 onNotify={onNotify}
                 notifyState={notifyState}
@@ -371,7 +382,7 @@ export function InvestigationDialog({
             <span className="mr-auto truncate text-12 text-destructive">{copyError}</span>
           )}
           {feishuMsg && !copyError && (
-            <span className="mr-auto truncate text-12 text-fg-muted" title={feishuMsg}>{feishuMsg}</span>
+            <span className={cn('mr-auto truncate text-12', feishuState === 'error' ? 'text-destructive' : 'text-fg-muted')} title={feishuMsg}>{feishuMsg}</span>
           )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>{c('close')}</Button>
           {/* 菜单里三项都要先生成事件报告：许可不含时整个换成一个带锁的入口。 */}
@@ -455,6 +466,7 @@ function InvestigationNextSteps({
   notifyMsg: string | null
 }) {
   const t = useT(dialogsCopy)
+  const gate = useGate('write')
 
   return (
     <section className="mt-6 space-y-3 rounded-xl bg-accent px-4 py-3.5 [box-shadow:var(--shadow-ring-light)]">
@@ -466,10 +478,12 @@ function InvestigationNextSteps({
             <button
               key={s}
               type="button"
-              onClick={() => onChangeDispo(s)}
+              onClick={() => { if (gate.allowed) onChangeDispo(s) }}
               aria-pressed={on}
+              aria-disabled={!gate.allowed || undefined}
+              title={gate.allowed ? undefined : gate.reason}
               className={cn(
-                'rounded-full px-2.5 py-1 text-12 transition-colors',
+                'rounded-full px-2.5 py-1 text-12 transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
                 on
                   ? 'bg-foreground font-semibold text-primary-foreground'
                   : 'font-medium text-muted-foreground [box-shadow:var(--shadow-ring-light)] hover:text-foreground',

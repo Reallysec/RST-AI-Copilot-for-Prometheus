@@ -15,11 +15,14 @@ import {
 
 import { api } from '@/lib/api'
 import {
+  auditCsv,
   buildAuditFilters,
+  failedCount,
+  OUTCOME_FILTERS,
+  type AuditEvent,
   type AuditFilterParams,
   type AuditRange,
 } from '@/lib/auditFilters'
-import { escapeCell } from '@/lib/csv'
 import { relativeTime } from '@/lib/history'
 import { cn } from '@/lib/utils'
 import { Alert, AlertDescription } from '@/components/reui/alert'
@@ -77,7 +80,7 @@ import type { TimeRange } from '@/lib/timeRangePicker'
 const PAGE_SIZE = 50
 
 /** 工具条上的快捷档。审计不需要 5 分钟这种粒度 —— 它看的是趋势不是值班。 */
-const AUDIT_PRESETS = ['1h', '24h', '7d', '30d']
+const AUDIT_PRESETS: AuditRange[] = ['1h', '24h', '7d', '30d']
 
 /* datetime-local 的值是本地时间的 `YYYY-MM-DDTHH:mm`，而选择器和后端说的都是
    ISO。auditFilters 那套（含既有测试）仍按 datetime-local 存，所以在边界上换一次。 */
@@ -123,14 +126,9 @@ function formatBucket(ts: string) {
   return sameDay ? `${hh}:00` : `${d.getMonth() + 1}/${d.getDate()} ${hh}:00`
 }
 
-/** 毫秒读数。超过一秒换成秒 —— 四位数毫秒没人在心里除。 */
-const CSV_COLUMNS = ['@timestamp', 'action', 'outcome', 'user', 'target_index', 'duration_ms', 'tokens_in', 'tokens_out', 'model', 'request_id'] as const
-
 function exportCsv(rows: AuditEvent[]) {
-  // escapeCell 会给 = + - @ 开头的值加引号前缀，防表格软件把字段值当公式执行。
-  const lines = [CSV_COLUMNS.join(','), ...rows.map((r) => CSV_COLUMNS.map((k) => escapeCell((r as Record<string, unknown>)[k])).join(','))]
   // BOM：Excel 打开中文 CSV 不带它就是乱码。
-  const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob(['\ufeff' + auditCsv(rows)], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = `audit-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`
@@ -138,6 +136,7 @@ function exportCsv(rows: AuditEvent[]) {
   URL.revokeObjectURL(a.href)
 }
 
+/** 毫秒读数。超过一秒换成秒 —— 四位数毫秒没人在心里除。 */
 function fmtMs(ms: number | null | undefined) {
   if (ms == null) return '—'
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`
@@ -148,22 +147,7 @@ const ACTION_OPTIONS: string[] = ['', ...Object.keys(ACTION_KEY)]
 
 type Action = string
 
-const OUTCOME_OPTIONS = ['', 'success', 'failure', 'error'] as const
-type Outcome = (typeof OUTCOME_OPTIONS)[number]
-
-
-interface AuditEvent {
-  '@timestamp'?: string
-  action?: string
-  user?: { username?: string; roles?: string[] } | null
-  index?: string
-  license_status?: string
-  prompt_version?: string | null
-  duration_ms?: number
-  outcome?: string
-  error?: string
-  extra?: Record<string, unknown>
-}
+type Outcome = '' | (typeof OUTCOME_FILTERS)[number]
 
 interface AuditSummary {
   over_time: { ts: string; count: number; failed: number }[]
@@ -297,10 +281,7 @@ function AuditView() {
     [summary],
   )
 
-  const failed = useMemo(
-    () => (summary?.by_outcome ?? []).find((o) => o.key === 'error')?.count ?? 0,
-    [summary],
-  )
+  const failed = failedCount(summary?.by_outcome)
 
   const trendStats = useMemo<TrendStat[]>(() => {
     const p50 = summary?.duration_p50_ms
@@ -689,7 +670,7 @@ function AuditToolbar(p: ToolbarProps) {
       label: t('filterOutcome'),
       icon: <HugeiconsIcon icon={TriangleAlertIcon} strokeWidth={2} className="size-3.5" aria-hidden />,
       type: 'select',
-      options: OUTCOME_OPTIONS.filter(Boolean).map((o) => ({ value: o, label: o })),
+      options: OUTCOME_FILTERS.map((o) => ({ value: o, label: t(o === 'success' ? 'outcomeSuccess' : 'outcomeFailed') })),
       operators: filterOperatorsFor(lang, 'select', ['is']),
     },
     {

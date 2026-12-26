@@ -12,7 +12,9 @@ double-delivers.
 
 Every claim stamps a fresh ``claim_token``; the terminal write only lands while
 the token still matches. A sender that overran its lease (another worker took
-the row back) cannot overwrite the new owner's outcome.
+the row back) cannot overwrite the new owner's outcome. The lease is renewed right
+before each send, and a row that is no longer ours is skipped: a batch of slow
+sends can outlive the lease it was claimed with.
 
 There is no alert routing here — alerts go out through Alertmanager.
 """
@@ -138,6 +140,16 @@ async def _claim_due() -> list[dict[str, Any]]:
         " RETURNING *", (token, _CLAIM_LEASE_S, _BATCH))
 
 
+async def _still_ours(row: dict[str, Any]) -> bool:
+    """Restart the lease of a claimed row; False when another worker has it now."""
+    if await db.arowcount(f"UPDATE {TABLE} SET claimed_at = now(), updated_at = now()"
+                          " WHERE id = %s AND claim_token = %s AND status = 'sending'",
+                          (row["id"], row["claim_token"])):
+        return True
+    logger.warning("send_lost_claim", extra={"id": row["id"]})
+    return False
+
+
 _URL_TAIL = re.compile(r"(https?://[^/\s]+)\S*")
 
 
@@ -208,7 +220,8 @@ async def tick() -> int:
         return 0
     rows = await _claim_due()
     for row in rows:
-        await _deliver(row)
+        if await _still_ours(row):
+            await _deliver(row)
     return len(rows)
 
 

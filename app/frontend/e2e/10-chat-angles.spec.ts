@@ -21,7 +21,7 @@ function json(route: Route, body: unknown) {
 /* /api 全部替身；onAngles 在返回「想出来的角度」之前调用，用来卡住请求。 */
 async function stubApi(page: Page, onAngles: () => Promise<void> = async () => {}) {
   await page.addInitScript(() => {
-    localStorage.setItem('rst.uiPrefs', JSON.stringify({ lang: 'zh', updatedAt: Date.now() }))
+    localStorage.setItem('rst.lang', 'zh')
   })
   await page.route((url) => url.pathname.startsWith('/api/') || url.pathname === '/readyz', async (route) => {
     const path = new URL(route.request().url()).pathname

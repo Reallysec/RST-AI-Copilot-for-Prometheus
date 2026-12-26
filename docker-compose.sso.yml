@@ -11,11 +11,15 @@
 # (X-Auth-Request-*); see app/backend/auth.py and docs/DEPLOYMENT.md §12.2.
 # SSO is an Enterprise feature (`sso_oidc`).
 #
+# This stack has its own volumes (sso_*). Do not just start this file on a host that runs
+# docker-compose.prod.yml: the gateway would come up empty and unactivated. ./deploy.sh
+# copies the data over when you switch (docs/DEPLOYMENT.en.md §13.5).
+#
 # ── Quick start (demo / test, bundled Keycloak) ────────────────────────────
 # From a REPO checkout (this compose has no build: — the delivery bundle ships
 # prebuilt images and no Dockerfile), build the gateway image yourself first:
 #   docker build -t rst-ai-copilot-for-prometheus-gateway:dev .
-#   export OAUTH2_PROXY_COOKIE_SECRET=$(openssl rand -base64 32)   # 没有默认值，见下
+#   export OAUTH2_PROXY_COOKIE_SECRET=$(openssl rand -base64 32 | tr '+/' '-_')   # 没有默认值，见下
 #   export KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 16)         # 同样没有默认值
 #   export RST_DB_PASSWORD=$(openssl rand -hex 16)                 # 自带 PostgreSQL 的口令
 #   GATEWAY_IMAGE_TAG=dev docker compose -f docker-compose.sso.yml --profile bundled-idp up -d
@@ -26,7 +30,7 @@
 # ── Production (customer IdP) ──────────────────────────────────────────────
 #   Do NOT use --profile bundled-idp. In .env set:
 #     OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET   (from the IdP)
-#     OAUTH2_PROXY_COOKIE_SECRET=$(openssl rand -base64 32)
+#     OAUTH2_PROXY_COOKIE_SECRET=$(openssl rand -base64 32 | tr '+/' '-_')
 #     OAUTH2_PROXY_REDIRECT_URL=https://<site>/oauth2/callback
 #     OAUTH2_PROXY_COOKIE_SECURE=true   OAUTH2_PROXY_REVERSE_PROXY=true
 #     OIDC_LOGOUT_URL=<IdP end-session URL>   (not needed for Keycloak)
@@ -100,6 +104,7 @@ services:
   oauth2-proxy:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
     container_name: rst-ai-copilot-for-prometheus-sso-oauth2-proxy
+    restart: unless-stopped
     environment:
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
       - OAUTH2_PROXY_PROVIDER=oidc
@@ -119,7 +124,7 @@ services:
       # 没有默认值是故意的：cookie secret 是签会话的密钥，留一个仓库里写着的
       # 默认值，等于任何读过这个文件的人都能伪造已登录会话。缺了就起不来，
       # 比默默用一个公开的值强。生成：openssl rand -base64 32
-      - "OAUTH2_PROXY_COOKIE_SECRET=${OAUTH2_PROXY_COOKIE_SECRET:?set it - openssl rand -base64 32}"
+      - "OAUTH2_PROXY_COOKIE_SECRET=${OAUTH2_PROXY_COOKIE_SECRET:?set it - openssl rand -base64 32 | tr '+/' '-_'}"
       # 引号是承重的：裸的 `*` 在 YAML 里是别名标记，docker compose 会直接
       # 报 `unexpected type map` 起不来。
       - "OAUTH2_PROXY_EMAIL_DOMAINS=*"
@@ -147,8 +152,9 @@ services:
 
   gateway:
     # No build: — the delivery bundle carries prebuilt images and no Dockerfile.
-    image: rst-ai-copilot-for-prometheus-gateway:${GATEWAY_IMAGE_TAG:-0.3.0}
+    image: rst-ai-copilot-for-prometheus-gateway:${GATEWAY_IMAGE_TAG:-0.3.1}
     container_name: rst-ai-copilot-for-prometheus-sso-gateway
+    restart: unless-stopped
     environment:
       # Data sources (PROMETHEUS_URL / ALERTMANAGER_URL / GRAFANA_URL) come
       # from .env via env_file below; the database defaults to the bundled one.
@@ -157,7 +163,7 @@ services:
       - LLM_BASE_URL=${LLM_BASE_URL:-}
       - LLM_MODEL=${LLM_MODEL:-}
       # Running version: heartbeat, online-update offers and the sidebar read it.
-      - APP_VERSION=${APP_VERSION:-${GATEWAY_IMAGE_TAG:-0.3.0}}
+      - APP_VERSION=${APP_VERSION:-${GATEWAY_IMAGE_TAG:-0.3.1}}
       # Shared secret — injected upstream by Caddy; oauth2-proxy passes it through.
       - RST_GATEWAY_SHARED_SECRET=${RST_GATEWAY_SHARED_SECRET:-}
       - RST_ADMIN_TOKEN=${RST_ADMIN_TOKEN:-}
@@ -200,6 +206,10 @@ services:
       - SETGID
     volumes:
       - sso_gateway_state:/app/state
+      # Private CA for Prometheus / Alertmanager, and the rule files written for your
+      # Prometheus — see docker-compose.prod.yml.
+      - ./certs:/certs:ro
+      - ./prom-rules:/app/prom-rules
       - ./release:/app/release
       # Update history, written by root on the host (deploy/rst-update.sh); read-only here.
       - ./.updater/public:/app/update-status:ro

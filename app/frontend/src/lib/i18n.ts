@@ -3,6 +3,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
 import { getPrefs, savePref } from '@/lib/prefs'
+import { PREFS_EVENT, USER_SCOPE_EVENT, userKey } from '@/lib/userScope'
 
 /*
  * 界面语言。
@@ -43,10 +44,30 @@ function fromNavigator(): Lang {
   }
 }
 
+/* 这台浏览器上次用的语言，和主题一样跟着设备走：首帧和登录页都还不知道是谁，
+   读不了个人偏好。老版本没有这个键，取一次它那份不分用户的偏好里的语言。 */
+const DEVICE_KEY = 'rst.lang'
+
 function read(): Lang {
-  const saved = getPrefs().lang
-  if (saved === 'zh' || saved === 'en') return saved
+  try {
+    const saved = localStorage.getItem(DEVICE_KEY)
+      ?? (JSON.parse(localStorage.getItem('rst.uiPrefs') ?? '{}') as { lang?: string }).lang
+    if (saved === 'zh' || saved === 'en') {
+      rememberOnDevice(saved)
+      return saved
+    }
+  } catch {
+    /* 存储不可用或内容坏了 */
+  }
   return fromNavigator()
+}
+
+function rememberOnDevice(lang: Lang): void {
+  try {
+    localStorage.setItem(DEVICE_KEY, lang)
+  } catch {
+    /* 存储不可用 */
+  }
 }
 
 // 同步快照：首帧就要拿到语言，不能等一次 effect 翻转，否则整屏文字会闪一下。
@@ -87,10 +108,38 @@ export function uiLocale(): string {
   return current === 'zh' ? 'zh-CN' : 'en-US'
 }
 
+/** 登录页上选的语言：那时还不知道是谁，登录之后再记到他的偏好里。 */
+let chosenBeforeSignIn: Lang | null = null
+
 export function setLang(next: Lang): void {
   if (next === current) return
+  apply(next)
+  if (userKey('')) savePref({ lang: next })
+  else chosenBeforeSignIn = next
+}
+
+/** 换了用户，或服务端的偏好同步下来了：用这个人自己存的语言。 */
+function adoptUserLang(): void {
+  if (chosenBeforeSignIn && userKey('')) {
+    const lang = chosenBeforeSignIn
+    chosenBeforeSignIn = null
+    savePref({ lang })
+    return
+  }
+  const saved = getPrefs().lang
+  if ((saved === 'zh' || saved === 'en') && saved !== current) apply(saved)
+}
+
+try {
+  window.addEventListener(USER_SCOPE_EVENT, adoptUserLang)
+  window.addEventListener(PREFS_EVENT, adoptUserLang)
+} catch {
+  /* 没有 window 的环境（node 环境的单测） */
+}
+
+function apply(next: Lang): void {
   current = next
-  savePref({ lang: next })
+  rememberOnDevice(next)
   writeLangCookie(next)
   applyDocumentLang(next)
   try {

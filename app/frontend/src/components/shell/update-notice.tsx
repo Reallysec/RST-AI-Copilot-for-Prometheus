@@ -37,7 +37,7 @@ export function UpdateNotice() {
           <DialogTitle>{t('noticeTitle', { from: notice.version_from, to: notice.version_to })}</DialogTitle>
         </DialogHeader>
         <div className="max-h-[60dvh] overflow-y-auto" tabIndex={0} role="region" aria-label={t('whatsNew')}>
-          <ReleaseNotes notes={notice.notes} />
+          <ReleaseNotes notes={notice.notes} before={false} />
         </div>
         <DialogFooter>
           <Button

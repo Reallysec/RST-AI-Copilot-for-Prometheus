@@ -39,6 +39,100 @@ customers: everything in the section is public on the website.
 
 ---
 
+## 0.3.1 — 2026-12-27
+
+Summary: questions are masked before they reach the model, alerts no longer go unseen, and updates, rollback and the move to single sign-on are safe
+
+### Before you upgrade
+- Back up first (`scripts/backup.sh`). On a single sign-on install, first export
+  `RST_GATEWAY_CONTAINER=rst-ai-copilot-for-prometheus-sso-gateway`,
+  `RST_CADDY_CONTAINER=rst-ai-copilot-for-prometheus-sso-caddy` and
+  `RST_PG_CONTAINER=rst-ai-copilot-for-prometheus-sso-postgres`:
+  up to 0.3.0 the script finds nothing there without them. Then check that the backup directory holds the files.
+- **After an online update, run `./deploy/rst-update.sh` once more.** Update scripts up to 0.3.0 leave `deploy.sh` and the
+  backup scripts at the old version, and that `deploy.sh` can put the old gateway back. The second run only refreshes
+  them. Later updates do this by themselves.
+- This update still runs with the update script you have now. If it stops with `compose up failed`, do not run
+  `--rollback` yet: replace `deploy/rst-update.sh` with the one from the 0.3.1 bundle first.
+
+### Improvements
+- **Switching to single sign-on, and back**: `deploy.sh` offers to copy the database, settings and license activation
+  to the other deployment and checks the copy. The original data is kept and no reactivation is needed.
+- **Rule files on the host**: with `RST_PROM_RULES_DIR=/app/prom-rules`, approved alert rules are written to
+  `./prom-rules` in the install directory, where your Prometheus can load them.
+- When the license server cannot be reached, the gateway tries again after 5 minutes instead of a day.
+
+### Fixes
+- **Alerts**: an alert marked handled or false positive is shown again when it fires again. After a lost connection the
+  page loads the alerts raised in the meantime.
+- **License**: pasting a wrong, revoked or unreachable key no longer disables the license in use. An install wrongly
+  shown as revoked recovers at its next contact with the license server.
+- **`deploy.sh`** no longer puts an older version back after an online update.
+- **Updates**: a failed start now restores the previous version by itself, and `--rollback` returns to the version that
+  was replaced.
+- **New single sign-on installs** often could not start, because `deploy.sh` generated a cookie secret that oauth2-proxy
+  cannot read. Running `deploy.sh` again and keeping `.env` repairs an existing one. A service that keeps restarting is
+  now reported.
+- **Single sign-on installs** start again after a host reboot, can use a private CA from `./certs`, and are found by the
+  backup script.
+- Pushed conclusions and incident reports include the root cause and the affected devices.
+- Changing the time of a scheduled report no longer sends old reports.
+- Capacity forecast no longer fails when a device reports an invalid value.
+- Time to acknowledge is measured from the latest firing of an alert.
+- The audit page counts every failed action; its 30-day range covers 30 days, and the CSV names the target.
+- A failed send to Feishu is shown as failed and can be repeated. Long conclusions reach WeCom.
+- "Turn into alert rule" passes the investigation on to the rules page. Read-only users can no longer mark alerts.
+
+### Security
+- **What the model sees**: up to 0.3.0, the text of a question, earlier queries, automatic corrections and rule
+  descriptions reached the model unmasked. They are now masked like query results, and so is text sent to the embedding
+  model. Names that are neither in the device inventory nor in Prometheus and do not look like `core-01` are not
+  recognized; the documentation lists the limits.
+- Query history, saved queries and preferences are kept apart for users who share a browser.
+
+<!-- zh -->
+摘要：提问内容先脱敏再发给模型，告警不再漏看，更新、回滚和切换单点登录不再出错
+
+### 升级前请注意
+- 先备份（`scripts/backup.sh`）。单点登录部署要先 `export` 这三个变量：
+  `RST_GATEWAY_CONTAINER=rst-ai-copilot-for-prometheus-sso-gateway`、
+  `RST_CADDY_CONTAINER=rst-ai-copilot-for-prometheus-sso-caddy`、
+  `RST_PG_CONTAINER=rst-ai-copilot-for-prometheus-sso-postgres`，
+  否则 0.3.0 及更早版本的脚本什么也备份不到。备份后确认目录里有文件。
+- **在线更新完成后，再执行一次 `./deploy/rst-update.sh`。** 0.3.0 及更早的更新脚本不更新 `deploy.sh` 和备份脚本，而旧的
+  `deploy.sh` 可能装回旧版本。第二次执行只补齐这些脚本，以后的更新会自动完成。
+- 这次更新用的仍是现有的更新脚本。如果中断并提示 `compose up failed`，先不要执行 `--rollback`：先换上 0.3.1 交付包里的
+  `deploy/rst-update.sh`。
+
+### 改进
+- **切换到单点登录，或切换回来**：`deploy.sh` 会询问是否把数据库、设置和许可激活复制到另一套部署，并核对复制结果。
+  原数据保留，不需要重新激活。
+- **规则文件写到主机上**：设置 `RST_PROM_RULES_DIR=/app/prom-rules` 后，批准的告警规则写入安装目录的 `./prom-rules`，
+  你的 Prometheus 可以直接加载。
+- 连不上许可服务器时，5 分钟后重试，不再等一天。
+
+### 修复
+- **告警**：标为已处置或误报的告警再次触发时会重新显示。断线恢复后，页面会补上期间的新告警。
+- **许可**：贴错、贴了已吊销的 key，或服务器连不上，都不再影响正在用的许可。被误标为已吊销的部署，下次联系上许可服务器后
+  自动恢复。
+- **`deploy.sh`** 在线更新后重跑，不再装回旧版本。
+- **更新**：启动失败时自动恢复到原来的版本；`--rollback` 回到被替换的那个版本。
+- **新装的单点登录部署**经常启动不了，原因是 `deploy.sh` 生成的 cookie 密钥 oauth2-proxy 读不了。重新运行 `deploy.sh`
+  并保留 `.env` 即可修好已有部署。服务反复重启时，脚本现在会报告。
+- **单点登录部署**：主机重启后自动启动，可以使用 `./certs` 里的私有 CA，备份脚本能找到它的容器。
+- 推送的调查结论和事件报告包含根因和受影响的设备。
+- 修改定时报表的时间，不再补发旧报表。
+- 设备上报无效数值时，容量预测页不再报错。
+- 平均确认时间从告警最近一次触发算起。
+- 审计页统计全部失败操作，30 天范围按 30 天查询，CSV 写明操作对象。
+- 飞书发送失败会显示失败并可重试；较长的结论可以发到企业微信。
+- 「转为告警规则」会把调查内容带到规则页。只读用户不能再标记告警。
+
+### 安全
+- **发给模型的内容**：0.3.0 及更早版本中，提问的文字、之前的查询、自动纠错和规则描述没有脱敏。现在和查询结果一样先脱敏，
+  发给向量模型的文字也是。既不在设备台账和 Prometheus 中、写法也不像 `core-01` 的名称识别不了，文档列出了范围。
+- 同一浏览器的不同用户，查询历史、已存查询和偏好设置各自独立。
+
 ## 0.3.0 — 2026-12-26
 
 Summary: the core is now open source under AGPL-3.0, with no user limit; an Enterprise edition replaces the Professional tier

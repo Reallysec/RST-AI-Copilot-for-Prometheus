@@ -98,7 +98,7 @@ async def create_silence(req: SilenceRequest, request: Request) -> dict[str, Any
             duration=None if req.ends_at else timedelta(hours=req.duration_hours or 2),
             created_by=_username(request), comment=req.comment)
     except ValueError as e:
-        outcome, error = "fail", str(e)
+        outcome, error = "error", str(e)
         raise ApiError("silence_invalid", reason=e) from e
     except am.SourceError as e:
         outcome, error = "error", str(e)

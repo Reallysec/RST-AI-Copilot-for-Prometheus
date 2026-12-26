@@ -3,12 +3,13 @@
 /*
  * Per-user UI preferences (Wave 2 #10): default index, result page size, and
  * the visible column set per index. Server-backed (kind `pref`, key `ui`) with a
- * localStorage cache so reads are synchronous + offline-safe, and writes mirror
+ * localStorage cache, one key per user (lib/userScope), so reads are synchronous + offline-safe, and writes mirror
  * to the server best-effort for cross-device continuity.
  */
 
 import { api } from '@/lib/api'
 import { markSyncFailed, markSyncOk } from '@/lib/syncHealth'
+import { PREFS_EVENT, readUserItem, userKey, writeUserItem } from '@/lib/userScope'
 
 export interface UiPrefs {
   /** 界面语言。存在 per-user prefs 而不是 settings.yml：后者是全局的，一个管理员
@@ -34,7 +35,7 @@ export interface UiPrefs {
 const KEY = 'rst.uiPrefs'
 
 /** prefs 变了 —— 订阅它的组件（头像）据此重渲染。语言有自己的一套事件。 */
-export const PREFS_EVENT = 'rst-prefs-changed'
+export { PREFS_EVENT }
 
 function announce(): void {
   try {
@@ -46,7 +47,7 @@ function announce(): void {
 
 function readLocal(): UiPrefs {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = readUserItem(KEY)
     if (!raw) return {}
     const parsed = JSON.parse(raw)
     return parsed && typeof parsed === 'object' ? (parsed as UiPrefs) : {}
@@ -56,11 +57,7 @@ function readLocal(): UiPrefs {
 }
 
 function writeLocal(p: UiPrefs): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(p))
-  } catch {
-    /* quota / private mode — server is then the only store */
-  }
+  writeUserItem(KEY, JSON.stringify(p))
 }
 
 /** Synchronous snapshot from the local cache (for instant initial render). */
@@ -69,15 +66,32 @@ export function getPrefs(): UiPrefs {
 }
 
 /** Merge a patch into prefs: update the local cache now, mirror to the server.
- * Stamps `updatedAt` so a later (stale) GET won't revert this change. */
+ * Stamps `updatedAt` so a later (stale) GET won't revert this change.
+ *
+ * The PUT replaces the whole document. On a browser this user has no cache on yet,
+ * `patch` alone would wipe the avatar and columns they saved elsewhere, so the
+ * server's copy is merged in first. With no user there is nothing to save to. */
 export function savePref(patch: Partial<UiPrefs>): void {
+  const key = userKey(KEY)
+  if (!key) return
+  const firstUse = readUserItem(KEY) === null
   const next: UiPrefs = { ...readLocal(), ...patch, updatedAt: Date.now() }
   writeLocal(next)
   announce()
-  void api.statePut('pref', 'ui', next).then(
+  void push(key, next, firstUse).then(
     () => markSyncOk('prefs'),
     () => markSyncFailed('prefs'),
   )
+}
+
+async function push(key: string, next: UiPrefs, mergeFirst: boolean): Promise<void> {
+  if (mergeFirst) {
+    await syncPrefsFromServer()
+    if (key !== userKey(KEY)) return
+    const merged = readLocal()
+    if (merged.updatedAt) next = merged // empty when the browser cannot store anything
+  }
+  await api.statePut('pref', 'ui', next)
 }
 
 export function getColumns(index: string): string[] | null {
@@ -144,9 +158,10 @@ export function mergeColumns(
  * Pure read — never markSyncOk (that would mask write failures). Never throws.
  * Call once on app mount. */
 export async function syncPrefsFromServer(): Promise<void> {
+  const key = userKey(KEY)
   try {
     const { value } = await api.stateGet<UiPrefs>('pref', 'ui')
-    if (!value || typeof value !== 'object') return
+    if (!value || typeof value !== 'object' || key !== userKey(KEY)) return
     const local = readLocal()
     const localTs = local.updatedAt ?? 0
     const serverTs = value.updatedAt ?? 0

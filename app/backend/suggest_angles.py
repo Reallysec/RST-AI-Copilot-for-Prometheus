@@ -15,6 +15,7 @@ import logging
 from collections.abc import AsyncIterator
 
 from .llm_router import get_router
+from .network.context import label_masker
 
 logger = logging.getLogger("rst.suggest_angles")
 
@@ -102,14 +103,20 @@ async def suggest(
 
     def take(line: str) -> str | None:
         nonlocal count
-        text = _clean(line)
+        text = _clean(masker.resolve(line))
         if not text or text in seen:
             return None
         seen.add(text)
         count += 1
         return text
 
-    async for delta in _stream(system, _user_prompt(question, indices, existing, lang)):
+    masker = await label_masker(reversible=True)
+    masker.learn_text(question, *indices, *existing)
+    prompt = _user_prompt(masker.mask_text(question), [masker.mask_text(i) for i in indices],
+                          [masker.mask_text(e) for e in existing], lang)
+    if masker.note():
+        prompt = f"{masker.note()}\n\n{prompt}"
+    async for delta in _stream(system, prompt):
         buf += delta
         while "\n" in buf and count < _MAX_ANGLES:
             line, buf = buf.split("\n", 1)

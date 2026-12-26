@@ -7,7 +7,8 @@
 #   gateway-state-<ts>.tar.gz  网关可写状态 /app/state(settings / llm_providers /
 #                              dashboards / license 激活记录 / 加密密钥)
 #   host-files-<ts>.tar.gz     安装目录下的 .env + state/machine-id + state/server_guid
-#                              (主机指纹的两半;丢了 license 要重新激活)
+#                              (主机指纹的两半;丢了 license 要重新激活),
+#                              以及 prom-rules/(写回给 Prometheus 的规则文件,有才留)
 #   caddy-data-<ts>.tar.gz     Caddy 的 /data 卷(内置 CA 根证书 + 站点证书;丢了
 #                              浏览器要重新信任新的根证书)
 #   postgres-<ts>.dump         自带 PostgreSQL 的整库(pg_dump -Fc):账号、审计、报表历史、
@@ -23,11 +24,23 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)           # 安装目录(.env、state/ 所在)
-# 0.2.0 起容器叫 rst-ai-copilot-for-prometheus-*；还没升级的安装仍是 rst-prometheus-ai-copilot-*。
-named() { docker inspect "rst-ai-copilot-for-prometheus-$1" >/dev/null 2>&1             && echo "rst-ai-copilot-for-prometheus-$1" || echo "rst-prometheus-ai-copilot-$1"; }
-CONTAINER=${RST_GATEWAY_CONTAINER:-$(named gateway)}
-CADDY=${RST_CADDY_CONTAINER:-$(named caddy)}
-PG=${RST_PG_CONTAINER:-$(named postgres)}
+# 两套部署的容器名不同:docker-compose.prod.yml 是 <前缀>-gateway,docker-compose.sso.yml 是 <前缀>-sso-gateway;
+# 0.2.0 以前前缀是 rst-prometheus-ai-copilot。取正在运行的那套,都没跑就取存在的那套。
+# The built-in-login and SSO stacks name their containers differently: take the running one,
+# else the one that exists.
+find_prefix() {
+  local p st found=''
+  for p in rst-ai-copilot-for-prometheus rst-ai-copilot-for-prometheus-sso rst-prometheus-ai-copilot rst-prometheus-ai-copilot-sso; do
+    st=$(docker inspect --format '{{.State.Running}}' "$p-gateway" 2>/dev/null) || continue
+    [ "$st" = true ] && { echo "$p"; return; }
+    found=${found:-$p}
+  done
+  echo "${found:-rst-ai-copilot-for-prometheus}"
+}
+PREFIX=$(find_prefix)
+CONTAINER=${RST_GATEWAY_CONTAINER:-$PREFIX-gateway}
+CADDY=${RST_CADDY_CONTAINER:-$PREFIX-caddy}
+PG=${RST_PG_CONTAINER:-$PREFIX-postgres}
 DEST=${1:-./backups}
 TS=$(date +%Y%m%d-%H%M%S)
 
@@ -48,6 +61,7 @@ host_files=()
 for f in .env state/machine-id state/server_guid; do
   [ -f "$ROOT/$f" ] && host_files+=("$f")
 done
+[ -z "$(ls -A "$ROOT/prom-rules" 2>/dev/null)" ] || host_files+=(prom-rules)
 if [ "${#host_files[@]}" -gt 0 ]; then
   echo "[backup] ${host_files[*]} -> $DEST/host-files-$TS.tar.gz"
   tar czf "$DEST/host-files-$TS.tar.gz" -C "$ROOT" "${host_files[@]}"

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Anhui Reallysec Information Technology Ltd.
 /*
- * Local query-history store. Lives in localStorage so it survives reloads
- * but doesn't leak across browsers. Replaces the legacy /static UI's
- * HISTORY_KEY pattern.
+ * Local query-history store. Lives in localStorage, one key per user
+ * (lib/userScope), so it survives reloads and is never read or uploaded by the
+ * next person who signs in on the same browser.
  *
  * The "pending" channel lets other surfaces queue input for the 查询页 (ChatPage)
  * (used by the History drawer's replay).
@@ -21,6 +21,7 @@ import { api } from '@/lib/api'
 import { markSyncFailed, markSyncOk } from '@/lib/syncHealth'
 import { translate } from '@/lib/i18n'
 import type { PromQuery } from '@/lib/promql'
+import { dropUnscopedKeys, readUserItem, removeUserItem, userKey, writeUserItem } from '@/lib/userScope'
 import { commonCopy } from '@/locales/common'
 
 const HISTORY_KEY = 'rst-query-history'
@@ -75,18 +76,15 @@ function mirror(list: HistoryEntry[]): void {
 // list, merge (keeping both sides), PUT the merged result, and reflect it locally.
 // No loop risk: statePut doesn't trigger reads, and the change event only re-renders.
 async function mirrorMerged(list: HistoryEntry[]): Promise<void> {
+  const key = userKey(HISTORY_KEY)
   try {
     const { value } = await api.stateGet<HistoryEntry[]>('history', 'list')
     const server = Array.isArray(value) ? normalizeList(value) : []
+    if (key !== userKey(HISTORY_KEY)) return // somebody else signed in meanwhile
     const merged = mergeHistory(list, server)
     await api.statePut('history', 'list', merged)
     // Surface any remote entries the merge pulled in.
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(merged))
-      window.dispatchEvent(new Event('rst-history-changed'))
-    } catch {
-      // ignore quota errors
-    }
+    if (key === userKey(HISTORY_KEY)) store(merged)
     markSyncOk('history')
   } catch {
     markSyncFailed('history')
@@ -94,8 +92,11 @@ async function mirrorMerged(list: HistoryEntry[]): Promise<void> {
 }
 
 const PENDING_KEY = 'rst-pending'
-const PENDING_Q_LEGACY = 'rst-pending-question'
-const PENDING_IDX_LEGACY = 'rst-pending-index'
+
+function store(list: HistoryEntry[]): void {
+  writeUserItem(HISTORY_KEY, JSON.stringify(list))
+  window.dispatchEvent(new Event('rst-history-changed'))
+}
 
 export interface HistoryEntry {
   id: string
@@ -109,7 +110,7 @@ export interface HistoryEntry {
 
 export function loadHistory(): HistoryEntry[] {
   try {
-    const raw = localStorage.getItem(HISTORY_KEY)
+    const raw = readUserItem(HISTORY_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
@@ -129,12 +130,7 @@ export function pushHistory(entry: Omit<HistoryEntry, 'id' | 'ts'>): HistoryEntr
   // Dedup: drop earlier entries with the same question.
   const filtered = prev.filter((p) => p.question !== e.question)
   const next = [e, ...filtered].slice(0, HISTORY_MAX)
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
-    window.dispatchEvent(new Event('rst-history-changed'))
-  } catch {
-    // ignore quota errors
-  }
+  store(next)
   void mirrorMerged(next)
   return e
 }
@@ -149,13 +145,14 @@ export function pushHistory(entry: Omit<HistoryEntry, 'id' | 'ts'>): HistoryEntr
  * are offline additions not yet mirrored. On fetch failure the local cache
  * stands untouched. Call once on app mount. */
 export async function syncHistoryFromServer(): Promise<void> {
+  const key = userKey(HISTORY_KEY)
   try {
     const { value } = await api.stateGet<HistoryEntry[]>('history', 'list')
-    if (!Array.isArray(value)) return // read path: never clears a write failure
+    dropUnscopedKeys() // 503 without a database, so getting here confirms the store
+    if (!Array.isArray(value) || key !== userKey(HISTORY_KEY)) return // read path: never clears a write failure
     const server = normalizeList(value)
     const merged = mergeHistory(loadHistory(), server)
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(merged))
-    window.dispatchEvent(new Event('rst-history-changed'))
+    store(merged)
     // NB: this is a pure read — do NOT markSyncOk here (would mask write failures).
   } catch {
     /* offline / no server — local cache stands */
@@ -165,22 +162,13 @@ export async function syncHistoryFromServer(): Promise<void> {
 export function deleteHistory(id: string): void {
   const prev = loadHistory()
   const next = prev.filter((p) => p.id !== id)
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
-    window.dispatchEvent(new Event('rst-history-changed'))
-  } catch {
-    // ignore
-  }
+  store(next)
   mirror(next)
 }
 
 export function clearHistory(): void {
-  try {
-    localStorage.removeItem(HISTORY_KEY)
-    window.dispatchEvent(new Event('rst-history-changed'))
-  } catch {
-    // ignore
-  }
+  removeUserItem(HISTORY_KEY)
+  window.dispatchEvent(new Event('rst-history-changed'))
   mirror([])
 }
 
@@ -203,39 +191,18 @@ export interface PendingPayload {
 
 export function setPending(payload: PendingPayload): void {
   if (!payload.question) return
-  try {
-    localStorage.setItem(PENDING_KEY, JSON.stringify(payload))
-    // Clear any legacy keys in case both schemes co-exist briefly.
-    localStorage.removeItem(PENDING_Q_LEGACY)
-    localStorage.removeItem(PENDING_IDX_LEGACY)
-    window.dispatchEvent(new Event('rst-pending-changed'))
-  } catch {
-    // ignore quota / private mode failures
-  }
+  writeUserItem(PENDING_KEY, JSON.stringify(payload))
+  window.dispatchEvent(new Event('rst-pending-changed'))
 }
 
 export function takePending(): PendingPayload | null {
+  const raw = readUserItem(PENDING_KEY)
+  if (!raw) return null
+  removeUserItem(PENDING_KEY)
   try {
-    const raw = localStorage.getItem(PENDING_KEY)
-    if (raw) {
-      localStorage.removeItem(PENDING_KEY)
-      try {
-        const parsed = JSON.parse(raw) as PendingPayload & { dsl?: PromQuery | null }
-        if (parsed && typeof parsed.question === 'string') {
-          return { question: parsed.question, promql: parsed.promql ?? parsed.dsl ?? null, confidence: parsed.confidence, prompt_version: parsed.prompt_version }
-        }
-      } catch {
-        // malformed — fall through
-      }
-    }
-    // Legacy fallback (the old field-dictionary page wrote string keys directly).
-    const q = localStorage.getItem(PENDING_Q_LEGACY)
-    if (q) {
-      localStorage.removeItem(PENDING_Q_LEGACY)
-      localStorage.removeItem(PENDING_IDX_LEGACY)
-      return { question: q }
-    }
-    return null
+    const parsed = JSON.parse(raw) as PendingPayload & { dsl?: PromQuery | null }
+    if (!parsed || typeof parsed.question !== 'string') return null
+    return { question: parsed.question, promql: parsed.promql ?? parsed.dsl ?? null, confidence: parsed.confidence, prompt_version: parsed.prompt_version }
   } catch {
     return null
   }

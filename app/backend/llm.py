@@ -21,10 +21,12 @@ from typing import Any
 
 from .api_errors import error_payload
 from . import llm_reasoning, metric_dict, output_lang, prom_client
+from .field_masking import AliasStream, LabelMasker
 from .llm_router import get_router
+from .network.context import label_masker
 from .prompts import system_prompt, build_user_prompt
 from .rag import augment_prompt_sources
-from .validator import normalize_promql
+from .validator import masked_value_error, normalize_promql
 
 _VALID_CONFIDENCE = {"low", "medium", "high"}
 _RANK = {"low": 0, "medium": 1, "high": 2}
@@ -77,12 +79,20 @@ def _reasoning_delta(chunk: Any) -> str | None:
 
 
 async def build_messages(question: str, prior_turns: list[dict[str, Any]] | None,
-                         examples: list[dict[str, Any]] | None = None
+                         examples: list[dict[str, Any]] | None = None,
+                         masker: LabelMasker | None = None
                          ) -> tuple[list[dict[str, str]], list[dict[str, Any]], list[str]]:
-    """(messages, kb_sources, candidate_metrics)."""
-    ctx = await metric_dict.prompt_context(question)
-    user = build_user_prompt(question, ctx["text"], prior_turns=prior_turns, examples=examples)
-    user, sources = await augment_prompt_sources(user, top_k=3, retrieval_query=question)
+    """(messages, kb_sources, candidate_metrics). The messages are masked; pass the
+    request's `masker` to be able to put the real names back into the answer."""
+    masker = masker or await label_masker(reversible=True)
+    turns = [*(prior_turns or []), *(examples or [])]
+    masker.learn_text(question, *(t.get("question") for t in turns))
+    masker.learn_expr(*(q.get("expr") for t in turns for q in t.values() if isinstance(q, dict)))
+    ctx = await metric_dict.prompt_context(question, masker=masker)
+    asked, prior, few = masker.mask_text(question), masker.mask_obj(prior_turns or []), masker.mask_obj(examples or [])
+    user = build_user_prompt(asked, f"{ctx['text']}\n\n{masker.note()}".rstrip(), prior_turns=prior, examples=few)
+    # The knowledge base is searched with the real question; rag masks what it embeds.
+    user, sources = await augment_prompt_sources(user, top_k=3, retrieval_query=question, masker=masker)
     return ([{"role": "system", "content": system_prompt()},
              {"role": "user", "content": user}], sources, ctx["metrics"])
 
@@ -148,11 +158,14 @@ async def empty_selectors(expr: str, present: set[str]) -> list[str]:
     return out
 
 
-async def validate_query(query: dict[str, Any]) -> dict[str, Any]:
-    """Shape check (validator) + Prometheus' own parse. Returns
+async def validate_query(query: dict[str, Any], masker: LabelMasker | None = None) -> dict[str, Any]:
+    """Shape check (validator) + Prometheus' own parse. `masker`: the one the model's
+    prompt went through; a value it masked for good must not be queried. Returns
     {"ok", "error", "unverified", "missing_metrics", "empty_selectors"}."""
     try:
         q = normalize_promql(query)
+        if masker and (left := masker.leftover(q["expr"])):
+            raise masked_value_error(left)
     except ValueError as e:
         return {"ok": False, "error": str(e), "unverified": False, "missing_metrics": [],
                 "empty_selectors": []}
@@ -235,40 +248,51 @@ def coerce_query(raw: Any) -> dict[str, Any] | None:
     if q["type"] == "range":
         q.update(start=raw.get("start") or "now-1h", end=raw.get("end") or "now",
                  step=raw.get("step") or "1m")
-    return normalize_promql(q)
+    return normalize_promql(q, allow_masked=True)  # validate_query refuses it, so it is repaired
 
 
 async def validate_and_repair(query: dict[str, Any], messages: list[dict[str, Any]],
-                              on_note=None) -> dict[str, Any]:
+                              on_note=None, masker: LabelMasker | None = None) -> dict[str, Any]:
     """Validate; on failure let the model correct itself up to max_repairs() times.
+    `query` has the real names; `masker` is the one `messages` were masked with.
     Returns {"query", "validation", "repaired"}."""
-    v = await validate_query(query)
+    masker = masker or await label_masker(reversible=True)
+
+    def m(text: str) -> str:
+        masker.learn_expr(text)  # Prometheus quotes whole label sets in its errors
+        return masker.mask_text(text)
+
+    def m_expr(text: str) -> str:
+        masker.learn_expr(text)
+        return masker.mask_expr(text)
+
+    v = await validate_query(query, masker)
     tries = 0
     while llm_available() and tries < max_repairs() and (
             not v["ok"] or v["missing_metrics"] or v.get("empty_selectors")):
         tries += 1
         if not v["ok"]:
             why = v["error"] or ""
-            instruction = _REPAIR_PROMPT.format(expr=query["expr"], error=why[:400])
+            instruction = _REPAIR_PROMPT.format(expr=m_expr(query["expr"]), error=m(why)[:400])
         elif v["missing_metrics"]:
             why = "missing metrics: " + ", ".join(v["missing_metrics"])
             instruction = _MISSING_PROMPT.format(missing=", ".join(v["missing_metrics"]))
         else:
             why = "selectors match nothing: " + ", ".join(v["empty_selectors"])
-            instruction = _EMPTY_SELECTOR_PROMPT.format(selectors=", ".join(v["empty_selectors"])[:600])
+            instruction = _EMPTY_SELECTOR_PROMPT.format(selectors=m_expr(", ".join(v["empty_selectors"]))[:600])
         if on_note:
             await on_note(output_lang.t(f"\n⚠ PromQL 校验未通过（{why[:200]}），正在自动修正（第 {tries} 次）…\n",
                                         f"\n⚠ PromQL failed validation ({why[:200]}); repairing (attempt {tries})…\n"))
         payload = await _correct(messages, instruction,
-                                 json.dumps({"query": query}, ensure_ascii=False))
+                                 json.dumps({"query": masker.mask_obj(query)}, ensure_ascii=False))
         try:
-            fixed = coerce_query(payload.get("query")) if payload else None
+            fixed = coerce_query(masker.unmask(payload.get("query"))) if payload else None
         except ValueError:
             fixed = None
         if fixed is None or fixed["expr"] == query["expr"]:
             break  # gave up, or kept the expression on purpose (e.g. the named device is absent)
         query = fixed
-        v = await validate_query(query)
+        v = await validate_query(query, masker)
     return {"query": query, "validation": v, "repaired": tries}
 
 
@@ -393,8 +417,8 @@ def _payload_fields(payload: dict[str, Any]) -> tuple[Any, str, str, str | None]
 
 
 async def _finish(raw_query: Any, explanation: str, conf: str, reason: str | None,
-                  messages: list[dict[str, Any]], on_note=None, heuristic: bool = False
-                  ) -> dict[str, Any]:
+                  messages: list[dict[str, Any]], on_note=None, heuristic: bool = False,
+                  masker: LabelMasker | None = None) -> dict[str, Any]:
     try:
         query = coerce_query(raw_query)
     except ValueError as e:
@@ -403,7 +427,7 @@ async def _finish(raw_query: Any, explanation: str, conf: str, reason: str | Non
     if query is None:  # refusal / write request
         return {"query": None, "explanation": explanation, "confidence": "low",
                 "confidence_reason": reason, "validation_error": None, "repaired": 0}
-    vr = await validate_and_repair(query, messages, on_note) if not heuristic else {
+    vr = await validate_and_repair(query, messages, on_note, masker) if not heuristic else {
         "query": query, "validation": await validate_query(query), "repaired": 0}
     c, r = honest_confidence(conf, reason, vr, heuristic=heuristic)
     v = vr["validation"]
@@ -472,15 +496,16 @@ async def generate_promql(question: str, prior_turns: list[dict[str, Any]] | Non
         q = await heuristic_query(question)
         out = await _finish(q, _heuristic_explanation(q), "low", None, [], heuristic=True)
         return {**out, "provider": "heuristic", "kb_sources": []}
-    messages, sources, _ = await build_messages(question, prior_turns, examples)
+    masker = await label_masker(reversible=True)
+    messages, sources, _ = await build_messages(question, prior_turns, examples, masker)
     resp, provider = await get_router().chat_completion(
         messages=messages, temperature=0,
         reasoning=llm_reasoning.from_request(reasoning, nl2promql_reasoning()))
     if not resp.choices:
         raise ValueError(output_lang.t("模型未返回内容,请重试。", "The model returned nothing. Please retry."))
     raw = resp.choices[0].message.content or ""
-    payload = await parse_or_retry(raw, messages)
-    out = await _finish(*_payload_fields(payload), messages)
+    payload = masker.unmask(await parse_or_retry(raw, messages))
+    out = await _finish(*_payload_fields(payload), messages, masker=masker)
     return {**out, "provider": getattr(provider, "id", None), "kb_sources": sources}
 
 
@@ -503,7 +528,10 @@ async def generate_promql_stream(question: str, prior_turns: list[dict[str, Any]
         yield {"type": "done", **out, "provider": "heuristic", "kb_sources": [], "usage": None}
         return
 
-    messages, sources, _ = await build_messages(question, prior_turns, examples)
+    masker = await label_masker(reversible=True)
+    messages, sources, _ = await build_messages(question, prior_turns, examples, masker)
+    # The operator reads this live, so placeholders are resolved on the way out.
+    thinking, content = AliasStream(masker), AliasStream(masker)
     router = get_router()
     accumulated: list[str] = []
     provider_id: str | None = None
@@ -530,7 +558,7 @@ async def generate_promql_stream(question: str, prior_turns: list[dict[str, Any]
             if getattr(chunk, "usage", None) is not None:
                 usage_obj = chunk.usage
             think = _reasoning_delta(chunk)
-            if think:
+            if think and (think := thinking.feed(think)):
                 yield {"type": "thinking", "text": think}
             try:
                 delta = chunk.choices[0].delta.content
@@ -538,7 +566,10 @@ async def generate_promql_stream(question: str, prior_turns: list[dict[str, Any]
                 delta = None
             if delta:
                 accumulated.append(delta)
-                yield {"type": "chunk", "text": delta, "provider": provider_id}
+                if rest := thinking.flush():
+                    yield {"type": "thinking", "text": rest}
+                if delta := content.feed(delta):
+                    yield {"type": "chunk", "text": delta, "provider": provider_id}
     except asyncio.TimeoutError:
         await agen.aclose()
         body = error_payload("llm_first_token_timeout", limit_s=int(limit))
@@ -548,12 +579,16 @@ async def generate_promql_stream(question: str, prior_turns: list[dict[str, Any]
         yield {"type": "error", "message": f"LLM streaming failed: {e}"}
         return
 
+    if rest := thinking.flush():
+        yield {"type": "thinking", "text": rest}
+    if rest := content.flush():
+        yield {"type": "chunk", "text": rest, "provider": provider_id}
     raw = "".join(accumulated)
     try:
-        payload = await parse_or_retry(raw, messages)
+        payload = masker.unmask(await parse_or_retry(raw, messages))
         fields = _payload_fields(payload)
     except ValueError as e:
-        yield {"type": "error", "message": f"LLM output is not parseable JSON: {e}"}
+        yield {"type": "error", "message": masker.resolve(f"LLM output is not parseable JSON: {e}")}
         return
     notes: list[str] = []
 
@@ -562,7 +597,7 @@ async def generate_promql_stream(question: str, prior_turns: list[dict[str, Any]
 
     # Notes are collected and flushed after: an async generator cannot yield
     # from inside a callback.
-    out = await _finish(*fields, messages, on_note=note)
+    out = await _finish(*fields, messages, on_note=note, masker=masker)
     for n in notes:
         yield {"type": "chunk", "text": n, "provider": "validator"}
     yield {"type": "done", **out, "provider": provider_id, "kb_sources": sources,

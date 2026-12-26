@@ -11,11 +11,13 @@ URL 里那个 key。所以这条 webhook URL 本身就是凭据 —— 泄露等
   - 成功判据：HTTP 200 且 errcode == 0
   - markdown 支持有限：不支持表格、图片，支持 <font color="warning"> 这种内联
     着色（只有三种颜色：info 绿 / comment 灰 / warning 橙）
+  - content 上限 4096 字节（UTF-8），超了整条被拒，所以在这里截断
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -31,6 +33,7 @@ logger = logging.getLogger("rst.notify.wecom")
 
 ALLOWED_HOSTS = ("qyapi.weixin.qq.com",)
 _TIMEOUT_SECONDS = 10.0
+_MAX_BYTES = 4096
 
 # 企业微信只认这三个颜色名。
 _SEVERITY_COLOR = {
@@ -69,15 +72,26 @@ def _esc(value: Any) -> str:
     return s.replace("<", "&lt;").replace(">", "&gt;")
 
 
+def _clip(text: str, limit: int) -> str:
+    """按 UTF-8 字节数截断：不切开一个字，也不留半个转义（`\\`、`&lt`）。"""
+    if len(text.encode("utf-8")) <= limit:
+        return text
+    cut = text.encode("utf-8")[:max(0, limit - len("…".encode("utf-8")))].decode("utf-8", "ignore")
+    return re.sub(r"(?:\\|&[a-z]{0,2})$", "", cut) + "…"
+
+
 def render(payload: Payload) -> dict[str, Any]:
     color = _SEVERITY_COLOR.get(payload.severity, "info")
     lines = [f'**<font color="{color}">{_esc(payload.heading)}</font>**', ""]
     colon = output_lang.t("：", ": ")
     lines += [f"> **{_esc(label)}**{colon}{_esc(value)}" for label, value in payload.fields]
+    tail = ["", ""]
     if payload.link:
-        lines += ["", f"[{output_lang.t('在产品中查看', 'View in RST')}]({payload.link})"]
-    lines += ["", APP_NAME]
-    return {"msgtype": "markdown", "markdown": {"content": "\n".join(lines)}}
+        tail += [f"[{output_lang.t('在产品中查看', 'View in RST')}]({payload.link})", ""]
+    tail = "\n".join([*tail, APP_NAME])
+    # 截正文，不截末尾的链接：正文不全时，全文就靠它。
+    content = _clip("\n".join(lines), _MAX_BYTES - len(tail.encode("utf-8"))) + tail
+    return {"msgtype": "markdown", "markdown": {"content": _clip(content, _MAX_BYTES)}}
 
 
 async def send(

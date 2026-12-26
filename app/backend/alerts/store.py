@@ -138,7 +138,10 @@ def _from_row(r: dict[str, Any]) -> dict[str, Any]:
 
 def sync(current: list[dict[str, Any]]) -> list[str]:
     """Upsert the alerts Alertmanager reports now; every other unresolved row
-    becomes resolved. Returns the fingerprints resolved by this call."""
+    becomes resolved. Returns the fingerprints resolved by this call.
+
+    A newer starts_at is a new firing: the acknowledgement belonged to the previous
+    one, so it is dropped (else MTTA is negative and a new ack does not count)."""
     with db.transaction() as conn:
         for a in current:
             if not a["fingerprint"]:
@@ -151,7 +154,9 @@ def sync(current: list[dict[str, Any]]) -> list[str]:
                 " labels=EXCLUDED.labels, annotations=EXCLUDED.annotations, state=EXCLUDED.state,"
                 " silenced_by=EXCLUDED.silenced_by, inhibited_by=EXCLUDED.inhibited_by,"
                 " starts_at=EXCLUDED.starts_at, ends_at=EXCLUDED.ends_at,"
-                " generator_url=EXCLUDED.generator_url, last_seen=now(), resolved_at=NULL",
+                " generator_url=EXCLUDED.generator_url, last_seen=now(), resolved_at=NULL,"
+                f" acked_at=CASE WHEN EXCLUDED.starts_at > {TABLE}.starts_at THEN NULL ELSE {TABLE}.acked_at END,"
+                f" acked_by=CASE WHEN EXCLUDED.starts_at > {TABLE}.starts_at THEN NULL ELSE {TABLE}.acked_by END",
                 (a["fingerprint"], a["alertname"], a["severity"], a.get("subject_value"),
                  db.Json(a["labels"]), db.Json(a["annotations"]), a["state"],
                  db.Json(a["silenced_by"]), db.Json(a["inhibited_by"]),

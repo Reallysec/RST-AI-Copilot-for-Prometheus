@@ -9,6 +9,7 @@
 
 import { api } from '@/lib/api'
 import { markSyncFailed, markSyncOk } from '@/lib/syncHealth'
+import { readUserItem, userKey, writeUserItem } from '@/lib/userScope'
 
 export interface SavedQuery {
   id: string
@@ -24,7 +25,7 @@ const EVENT = 'rst-saved-queries-changed'
 
 function readLocal(): SavedQuery[] {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = readUserItem(KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? (parsed as SavedQuery[]) : []
@@ -34,11 +35,7 @@ function readLocal(): SavedQuery[] {
 }
 
 function writeLocal(list: SavedQuery[]): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list))
-  } catch {
-    /* ignore */
-  }
+  writeUserItem(KEY, JSON.stringify(list))
   window.dispatchEvent(new Event(EVENT))
 }
 
@@ -56,8 +53,10 @@ export function listSavedLocal(): SavedQuery[] {
  * than anything the server has seen — offline adds not yet mirrored. On failure
  * the local cache stands (and we flag the sync as failed). */
 export async function loadSaved(): Promise<SavedQuery[]> {
+  const key = userKey(KEY)
   try {
     const { items } = await api.stateList<SavedQuery>('saved_query')
+    if (key !== userKey(KEY)) return listSavedLocal()
     const server = items
       .map((it) => it.value)
       .filter((v): v is SavedQuery => !!v && typeof v.question === 'string')

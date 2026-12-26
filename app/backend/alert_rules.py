@@ -31,6 +31,7 @@ from typing import Any
 import yaml
 
 from . import db, prom_client
+from .validator import check_unmasked
 
 GENERATED_FILE = "rst-copilot-generated.yml"
 GENERATED_GROUP = "rst-copilot-generated"
@@ -124,6 +125,10 @@ async def validate(rule: Any) -> dict[str, Any]:
     errs = check_rule(rule)
     if errs:
         return {"ok": False, "errors": errs, "unverified": False}
+    try:
+        check_unmasked(rule["expr"])
+    except ValueError as e:
+        return {"ok": False, "errors": [str(e)], "unverified": False}
     v = await prom_client.validate(rule["expr"])
     if not v["ok"]:
         return {"ok": False, "errors": [f"expr: {v['error']}"], "unverified": False}

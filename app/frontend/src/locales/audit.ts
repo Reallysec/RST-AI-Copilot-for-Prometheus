@@ -35,6 +35,8 @@ export type AuditKey =
   | 'viewDetail'
   | 'actionAll'
   | 'outcomeAll'
+  | 'outcomeSuccess'
+  | 'outcomeFailed'
   | 'userPlaceholder'
   | 'filters'
   | 'clearFilters'
@@ -155,6 +157,8 @@ export const auditCopy = {
     viewDetail: '查看详情',
     actionAll: 'action：全部',
     outcomeAll: 'outcome：全部',
+    outcomeSuccess: '成功',
+    outcomeFailed: '失败',
     userPlaceholder: 'user（精确）',
     filters: '筛选',
     clearFilters: '清除',
@@ -275,6 +279,8 @@ export const auditCopy = {
     viewDetail: 'View details',
     actionAll: 'action: all',
     outcomeAll: 'outcome: all',
+    outcomeSuccess: 'Success',
+    outcomeFailed: 'Failed',
     userPlaceholder: 'user (exact)',
     filters: 'Filters',
     clearFilters: 'Clear',

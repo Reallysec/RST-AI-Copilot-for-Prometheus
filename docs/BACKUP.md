@@ -27,15 +27,14 @@ bash scripts/backup.sh [备份目录]      # 默认 ./backups
 | 文件 | 内容 | 丢了会怎样 |
 |---|---|---|
 | `gateway-state-<时间戳>.tar.gz` | `/app/state`：设置、大模型配置、License 激活记录、`.rst_secret_key` | 配置和激活记录没了；通知渠道的 webhook 和 SMTP 口令解不开 |
-| `host-files-<时间戳>.tar.gz` | `.env`、`state/machine-id`、`state/server_guid` | **主机指纹变了，License 要重新激活**；`.env` 里的大模型、数据源凭据和内部密钥要重填 |
+| `host-files-<时间戳>.tar.gz` | `.env`、`state/machine-id`、`state/server_guid`、`prom-rules/`（有规则文件才有） | **主机指纹变了，License 要重新激活**；`.env` 里的大模型、数据源凭据和内部密钥要重填 |
 | `postgres-<时间戳>.dump` | `pg_dump -Fc` 整库 | 账号只剩 `.env` 里的首个管理员；审计、报表历史、投递记录、知识库全部丢失 |
 | `caddy-data-<时间戳>.tar.gz` | Caddy `/data`：内置 CA 根证书和站点证书 | Caddy 生成新的根证书，运维浏览器要重新信任 |
 | `failed_cases-<时间戳>.yaml` | 反馈失败用例（有才生成） | — |
 
-脚本按自己所在位置找安装目录里的 `.env` 和 `state/`，所以用安装目录里的那份 `scripts/backup.sh`。容器名可用
-环境变量改：`RST_GATEWAY_CONTAINER`、`RST_PG_CONTAINER`、`RST_CADDY_CONTAINER`。SSO 部署设
-`RST_GATEWAY_CONTAINER=rst-ai-copilot-for-prometheus-sso-gateway`、`RST_PG_CONTAINER=rst-ai-copilot-for-prometheus-sso-postgres`、
-`RST_CADDY_CONTAINER=rst-ai-copilot-for-prometheus-sso-caddy`。
+脚本按自己所在位置找安装目录里的 `.env` 和 `state/`，所以用安装目录里的那份 `scripts/backup.sh`。自带登录和 SSO 部署的
+容器都能自动找到（取正在运行的那套）；容器改过名的，用环境变量 `RST_GATEWAY_CONTAINER`、`RST_PG_CONTAINER`、
+`RST_CADDY_CONTAINER` 指定。SSO 部署的卷名前面多一个 `sso_`，备份文件的格式相同。
 
 > **这些文件等价于明文凭据。** `.env` 里有大模型 key、数据源口令和内部密钥；`/app/state` 里同时有加密的设置和
 > 解密它们的 `.rst_secret_key`；数据库导出里有账号口令 hash 和全部审计事件。备份目录按 `chmod 700` 存，
@@ -47,7 +46,7 @@ bash scripts/backup.sh [备份目录]      # 默认 ./backups
 **建议挂 cron**（每日 02:00）：
 
 ```cron
-0 2 * * * cd /opt/rst-ai-copilot-for-prometheus && bash scripts/backup.sh /backup/rst-copilot >> /backup/rst-copilot/backup.out 2>&1
+0 2 * * * mkdir -p /backup/rst-copilot && cd /opt/rst-ai-copilot-for-prometheus && bash scripts/backup.sh /backup/rst-copilot >> /backup/rst-copilot/backup.out 2>&1
 ```
 
 ---
@@ -62,7 +61,7 @@ bash scripts/restore.sh /backup/rst-copilot/host-files-XXXX.tar.gz \
                         /backup/rst-copilot/postgres-XXXX.dump \
                         /backup/rst-copilot/caddy-data-XXXX.tar.gz \
                         /backup/rst-copilot/failed_cases-XXXX.yaml
-docker compose -f docker-compose.prod.yml up -d --force-recreate gateway caddy
+docker compose -f docker-compose.prod.yml up -d --force-recreate gateway caddy   # SSO 部署用 docker-compose.sso.yml
 ```
 
 - 用 `up -d --force-recreate` 而不是 `restart`：`.env` 和挂进容器的 `state/` 文件只在建容器时读。

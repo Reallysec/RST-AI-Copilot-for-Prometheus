@@ -57,7 +57,7 @@ export function UpdateHistoryCard({ data }: { data: ReleaseOverview | null }) {
       {history.length > 0 ? (
         history.map((r, i) => <RecordRow key={r.id} record={r} defaultOpen={i === 0} />)
       ) : (
-        <div className="p-4"><ReleaseNotes notes={data.recent} /></div>
+        <div className="p-4"><ReleaseNotes notes={data.recent} before={false} /></div>
       )}
     </SettingsCard>
   )
@@ -101,7 +101,8 @@ function RecordRow({ record: r, defaultOpen }: { record: ReleaseRecord; defaultO
         {/* 往回走的更新没有「带来什么」可说。 */}
         {r.action === 'install' && (
           <div className="max-h-96 overflow-y-auto" tabIndex={0} role="region" aria-label={t('whatsNew')}>
-            <ReleaseNotes notes={r.notes} />
+            {/* 「升级前请注意」只在最新一条没升上去、还停在原版本时有用：再升级时还要照做。 */}
+            <ReleaseNotes notes={r.notes} before={defaultOpen && r.version_now === r.version_from} />
           </div>
         )}
       </CollapsibleContent>

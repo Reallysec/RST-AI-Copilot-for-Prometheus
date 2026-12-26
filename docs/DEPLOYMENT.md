@@ -149,7 +149,8 @@ cd /opt/rst-ai-copilot-for-prometheus && sudo bash ./deploy.sh
 
 **用客户自己的 PostgreSQL**：需要 PostgreSQL 16 并装好 pgvector 扩展。把 `.env` 的 `RST_DB_URL` 指过去，
 然后只起 `gateway caddy`：`docker compose -f docker-compose.prod.yml up -d --no-deps gateway caddy`。
-网关启动时自动建表（迁移脚本只在本产品自己的表上执行）。
+网关启动时自动建表（迁移脚本只在本产品自己的表上执行）。重新运行 `deploy.sh` 覆盖 `.env` 时，`RST_DB_URL`、`RST_DB_USER`、
+`RST_DB_NAME` 会沿用。
 
 ---
 
@@ -198,6 +199,26 @@ curl -k https://copilot.corp.local/readyz      # 看 db / prometheus
   开发栈（`deploy/dev/prometheus`）的 Prometheus 已经带了这一段。
 - **告警规则写回**（可选）：Copilot 生成的规则经审批后写进它自己的规则文件，Prometheus 需要加载这个目录并开启
   `--web.enable-lifecycle` 以便热加载。
+
+  把规则写回给 Prometheus：
+
+  1. `.env` 设 `RST_PROM_RULES_DIR=/app/prom-rules`，执行 `docker compose -f docker-compose.prod.yml up -d`（SSO 部署用
+     `docker-compose.sso.yml`）。容器里的这个目录就是安装目录下的 `prom-rules/`，网关启动时会把它的属主改成自己的
+     uid 10001，文件对其他用户可读。
+  2. 让 Prometheus 读这个目录，并以 `--web.enable-lifecycle` 启动。Prometheus 跑在容器里时，给它加挂载
+     `/opt/rst-ai-copilot-for-prometheus/prom-rules:/etc/prometheus/rst-rules:ro`，`prometheus.yml` 里写：
+
+     ```yaml
+     rule_files:
+       - /etc/prometheus/rst-rules/*.yml
+     ```
+
+     Prometheus 直接装在同一台主机上时，`rule_files` 写 `/opt/rst-ai-copilot-for-prometheus/prom-rules/*.yml`。
+  3. Prometheus 在另一台主机上时，两边要看到同一个目录（例如 NFS，网关侧要允许 uid 10001 写）。定时同步不行：
+     网关写完文件马上让 Prometheus 重新加载。
+
+  以前设成 `/app/state/prom-rules` 的，规则文件一直在网关的数据卷里，Prometheus 读不到。改成上面的值并重建容器后，
+  把已有文件带过来：`docker exec rst-ai-copilot-for-prometheus-gateway cp -a /app/state/prom-rules/. /app/prom-rules/`。
 
 **snmp_exporter 配置**
 
@@ -294,10 +315,10 @@ docker compose -f docker-compose.prod.yml up -d gateway
 
 ### 13.2 SSO（企业版）
 
-**需要企业版许可**（`sso_oidc`）。`deploy.sh` 选认证方式 2，或手工改用 `docker-compose.sso.yml`
-（Caddy → oauth2-proxy → 网关）。在客户 IdP 注册一个 OIDC client，回调 URI 填 `https://<地址>/oauth2/callback`，
+**需要企业版许可**（`sso_oidc`）。`deploy.sh` 选认证方式 2，用的是 `docker-compose.sso.yml`
+（Caddy → oauth2-proxy → 网关）。已经在用自带登录的部署不要直接换 compose 文件，按 §13.5 切换。在客户 IdP 注册一个 OIDC client，回调 URI 填 `https://<地址>/oauth2/callback`，
 `.env` 里设 `OIDC_ISSUER_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`、`OAUTH2_PROXY_REDIRECT_URL`、
-`OAUTH2_PROXY_COOKIE_SECRET`（`openssl rand -base64 32`）、`OAUTH2_PROXY_COOKIE_SECURE=true`、
+`OAUTH2_PROXY_COOKIE_SECRET`（`openssl rand -base64 32 | tr '+/' '-_'`）、`OAUTH2_PROXY_COOKIE_SECURE=true`、
 `OAUTH2_PROXY_REVERSE_PROXY=true`、`OAUTH2_PROXY_SKIP_OIDC_DISCOVERY=false`（`deploy.sh` 会全部写好）。
 退出登录会先清掉 oauth2-proxy 的 cookie，再结束 IdP 会话，否则下次打开会直接登录回来。为此要设
 `OIDC_LOGOUT_URL`（IdP 的 end-session 地址；Keycloak 不用设），并把 IdP 的主机（带端口时写 `主机:端口`）
@@ -341,12 +362,39 @@ PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里�
 版本，记录在 `gateway_state` 卷的 `license_acceptances.jsonl`，并写一条 `license_terms_accept` 审计事件。管理员可以从
 `GET /api/admin/license/acceptances` 导出全部记录，包括 0.2.x 的 EULA 同意记录。
 
+### 13.5 在自带登录和 SSO 之间切换
+
+两种部署各有自己的数据卷：`docker-compose.prod.yml` 用 `pg_data`、`gateway_state`、`caddy_data`，
+`docker-compose.sso.yml` 用 `sso_pg_data`、`sso_gateway_state`、`sso_caddy_data`（前面都带目录名）。直接用另一个
+compose 文件启动，会起一个空的、没激活的网关。请用 `deploy.sh` 切换：
+
+1. `bash scripts/backup.sh`。
+2. `sudo ./deploy.sh`，认证方式选另一种。换到 SSO 时要覆盖 `.env`（填 OIDC 信息；旧文件会备份，数据库口令沿用）。
+   换回自带登录可以保留 `.env`，前提是里面有 `RST_ADMIN_PASSWORD_HASH`。
+3. 确认「停止服务并复制数据」。脚本检查新配置，停掉服务，把数据库、网关状态（含许可激活和加密密钥）、Caddy 证书复制到
+   另一套**空的**卷里，逐个文件比对后再启动。指纹不变，不用重新激活。复制失败会删掉没复制完的卷并重新启动原来的服务。
+
+用客户自己的 PostgreSQL 时，两套部署都连它：数据库不复制，网关状态照样复制。
+
+复制途中脚本被强行杀掉或主机重启，原来的服务会停着。重新运行 `deploy.sh`：选另一种认证方式，它会先启动原来的服务，再打印清理
+未完成的卷的步骤；选原来的认证方式，就照原样启动。
+
+原来的卷不会删，之后的改动也不会写回去。确认没问题后，按脚本最后打印的命令删掉。
+
+**目标那套卷里已有数据时**（以前用过，或切换后又要换回去），脚本不会覆盖，默认中止：
+
+- 要带上现在的数据：先备份，再按提示 `docker volume rm` 那几个卷，重新运行 `deploy.sh`。
+- 刚切换完没用起来，想马上退回：选原来的认证方式，对「就用那份旧数据启动」答 `y`。切换之后产生的数据不会带回去
+  （用客户自己的 PostgreSQL 时，数据库是两套共用的，不受影响）。
+- 以前直接换过 compose 文件、看到空网关的，原来的数据还在另一套卷里，用同样的办法取回。
+
 ---
 
 ## 14. 升级 / 回滚
 
 **换包升级**（离线主机也适用）：新版交付包解压到**同一个安装目录**后重跑 `deploy.sh`，选「保留现有 .env」，
-它会加载新镜像并把 `GATEWAY_IMAGE_TAG` 改成新版本。`.env`、`state/` 和数据卷都保留，指纹不变，不用重新激活。
+它会加载新镜像并把 `GATEWAY_IMAGE_TAG` 改成新版本。目录里留着的旧版本镜像包不会加载；交付包比已装的版本旧时，
+`deploy.sh` 默认保持已装的版本，明确答 `y` 才降级（数据库已是新表结构，旧版本不保证能用）。`.env`、`state/` 和数据卷都保留，指纹不变，不用重新激活。
 数据库表结构由网关启动时的迁移自动升级。
 升级前先看说明：解压后执行 `bash ./deploy.sh --notes`，会列出从当前版本到新版本之间每一版的变化，
 「升级前请注意」合并在最上面，不做任何改动。直接跑 `deploy.sh` 也会先显示同样的内容。
@@ -376,7 +424,8 @@ PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里�
    bash deploy/rst-update.sh           # 显示更新说明并确认 → 载暂存镜像 → 切 GATEWAY_IMAGE_TAG → 健康探测（--yes 不询问）
    bash deploy/rst-update.sh --rollback # 回上一版
    ```
-   `/healthz` 连续 3 次 200 才算成功，否则**自动回滚**。脚本会把交付包里的 compose 文件和 Caddyfile 一并换成新版
+   容器起得来并且连续 3 次健康才算成功，否则**自动回滚**。更新中途断电或脚本被杀时，执行 `--rollback` 回到更新前的版本；
+   它每次只退一个版本，换包升级的也算。脚本会把交付包里的 compose 文件和 Caddyfile 一并换成新版
    （旧文件留作 `*.bak`，回滚时自动放回），`.env` 和 `./certs` 不动。
 
 升级前按 §15 备份，尤其是 PostgreSQL：数据库迁移不可逆，回滚镜像不会回滚表结构。
@@ -394,7 +443,7 @@ PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里�
 
 纳入备份：
 
-- `.env` 和 `./state/`（machine-id + server_guid —— 指纹的两半，丢了 license 要重激活）
+- `.env` 和 `./state/`（machine-id + server_guid —— 指纹的两半，丢了 license 要重激活），以及 `./prom-rules/`（用了规则写回时）
 - `gateway_state` 卷（设置、模型配置、激活记录、加密密钥）
 - `pg_data` 卷（PostgreSQL：账号、审计、报表历史、通知投递记录、知识库向量）
 - `caddy_data` 卷（内置 CA 根证书；丢了浏览器要重新信任新证书）

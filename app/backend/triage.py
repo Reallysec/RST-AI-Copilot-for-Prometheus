@@ -119,7 +119,7 @@ async def triage_alerts(alerts: list[dict[str, Any]] | None = None, *, max_alert
     sem = asyncio.Semaphore(_env_int("RST_TRIAGE_LLM_CONCURRENCY", 3))
 
     async def score(chunk: list[dict[str, Any]]) -> tuple[dict, int, str | None]:
-        prompt, rag_used = await augment_prompt_meta(build_prompt(chunk), top_k=3)
+        prompt, rag_used = await augment_prompt_meta(build_prompt(chunk), top_k=3, masker=masker)
         try:
             async with sem:
                 resp, _ = await get_router().chat_completion(

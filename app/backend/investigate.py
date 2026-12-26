@@ -263,7 +263,7 @@ async def investigate_alert(alert: dict[str, Any], index: str | None = None, win
                      output_lang.t(f"{len(kb)} 段", f"{len(kb)} passages"))
 
     m_alert, m_ev = mask_evidence(masker, fa, evidence)
-    user_prompt = augment_with(build_investigate_prompt(m_alert, m_ev, window_minutes), kb)
+    user_prompt = augment_with(build_investigate_prompt(m_alert, m_ev, window_minutes), kb, masker)
     await emit_stage(progress, "analyze", "AI 分析中", "active")
 
     if not llm_available():

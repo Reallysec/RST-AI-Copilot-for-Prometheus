@@ -30,9 +30,13 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Skeleton } from '@/components/ui/skeleton'
 import { InvestigationDialog } from '@/components/InvestigationDialog'
 import { downloadCsv, escapeCell } from '@/lib/csv'
+import { formatTs } from '@/lib/alertsFeed'
 import { takeHandoff } from '@/lib/handoff'
-import { getStatusLocal, loadStatuses, probeSync, saveStatus, statusLabel, STATUS_ORDER, type TriageStatus } from '@/lib/triageStatus'
-import { useT, uiLocale } from '@/lib/i18n'
+import {
+  getStatusLocal, loadStatuses, markNow, probeSync, saveStatus, statusFor, statusLabel, STATUS_ORDER,
+  type Marks, type TriageStatus,
+} from '@/lib/triageStatus'
+import { translate, useT, uiLocale } from '@/lib/i18n'
 import { commonCopy } from '@/locales/common'
 import { triageCopy } from '@/locales/triage'
 import { classifyError } from '@/lib/errorHelp'
@@ -84,18 +88,32 @@ export function TriagePage() {
   const thinking = useThinking()
   const [investigateCluster, setInvestigateCluster] = useState<TriageCluster | null>(null)
   const [silenceCluster, setSilenceCluster] = useState<TriageCluster | null>(null)
-  const [statuses, setStatuses] = useState<Record<string, TriageStatus>>({})
+  const [marks, setMarks] = useState<Marks | null>(null)
   const [compareIds, setCompareIds] = useState<string[]>([])
   const [syncWarn, setSyncWarn] = useState<string | null>(null)
 
   const toggleCompare = (id: string) =>
     setCompareIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
 
-  /* 处置状态只在这里改。改成「升级」时（之前不是升级）由网关记一笔并推送分诊结论。 */
-  function changeClusterStatus(c: TriageCluster, next: TriageStatus) {
-    const prev = statuses[c.cluster_id] ?? getStatusLocal(c.cluster_id)
-    setStatuses((s) => ({ ...s, [c.cluster_id]: next }))
-    void saveStatus(c.cluster_id, next).then((ok) => setSyncWarn(ok ? null : syncWarning(t('syncScopeStatus'))))
+  /* 聚类的 id 只由告警名决定，下次再触发还是它。最近一条告警开始之后才标的才算数。 */
+  const statusOf = useCallback(
+    (c: TriageCluster) => (marks ? statusFor(marks, c.cluster_id, c.last_seen) : getStatusLocal(c.cluster_id, c.last_seen)),
+    [marks],
+  )
+
+  /* 处置状态只在这里改。改成「升级」时（之前不是升级）由网关记一笔并推送分诊结论。
+     服务端拒绝（403）时退回原样并返回 false，后面的动作都不做。 */
+  async function changeClusterStatus(c: TriageCluster, next: TriageStatus): Promise<boolean> {
+    const prev = statusOf(c)
+    const before = marks?.[c.cluster_id]
+    setMarks((m) => ({ ...m, [c.cluster_id]: markNow(next, c.last_seen) }))
+    const saved = await saveStatus(c.cluster_id, next, c.last_seen)
+    if (saved === 'denied') {
+      setMarks((m) => ({ ...m, [c.cluster_id]: before ?? { status: 'open', updatedAt: 0 } }))
+      toast.error(translate(commonCopy, 'statusDenied'), { id: 'status-denied' })
+      return false
+    }
+    setSyncWarn(saved === 'saved' ? null : syncWarning(t('syncScopeStatus')))
     if (next !== 'open') void alertsApi.ack(c.fingerprints).catch(() => {}) // MTTA
     if (next === 'escalated' && prev !== 'escalated') {
       void api
@@ -103,11 +121,12 @@ export function TriagePage() {
         .then((r) => toast.success(r.dispatched ? t('okEscalatedPushed', { n: r.dispatched }) : t('okEscalated')))
         .catch((e) => setSyncWarn(t('errEscalate', { err: e instanceof Error ? e.message : '' })))
     }
+    return true
   }
 
   useEffect(() => {
     if (result) {
-      void loadStatuses().then(setStatuses)
+      void loadStatuses().then(setMarks)
       void probeSync().then((ok) => setSyncWarn(ok ? null : syncWarning(t('syncScopeStatus'))))
     }
   }, [result, t])
@@ -146,7 +165,10 @@ export function TriagePage() {
   )
   const [sevFilter, setSevFilter] = useState<string>(ALL)
   const [statusFilter, setStatusFilter] = useState<string>(ALL)
-  const statusOf = useCallback((c: TriageCluster) => statuses[c.cluster_id] ?? getStatusLocal(c.cluster_id), [statuses])
+  const statuses = useMemo(
+    () => Object.fromEntries(sortedClusters.map((c) => [c.cluster_id, statusOf(c)])),
+    [sortedClusters, statusOf],
+  )
   const visibleClusters = useMemo(
     () => sortedClusters.filter((c) =>
       (sevFilter === ALL || normSev(c.severity) === sevFilter) && (statusFilter === ALL || statusOf(c) === statusFilter)),
@@ -286,9 +308,9 @@ export function TriagePage() {
               筛的就是这张表，所以挂到表自己的卡头上。降噪面板挪到表下面。 */}
           <ClusterQueue
             clusters={visibleClusters}
-            statuses={Object.fromEntries(visibleClusters.map((c) => [c.cluster_id, statusOf(c)]))}
+            statuses={statuses}
             compareIds={compareIds}
-            onChangeStatus={changeClusterStatus}
+            onChangeStatus={(c, s) => void changeClusterStatus(c, s)}
             onToggleCompare={toggleCompare}
             onInvestigate={setInvestigateCluster}
             onSilence={setSilenceCluster}
@@ -354,7 +376,7 @@ export function TriagePage() {
         index=""
         windowMinutes={60}
         dispo={investigateCluster ? statusOf(investigateCluster) : null}
-        onDispoChange={(s) => { if (investigateCluster) changeClusterStatus(investigateCluster, s) }}
+        onDispoChange={(s) => (investigateCluster ? changeClusterStatus(investigateCluster, s) : Promise.resolve(false))}
       />
     </div>
   )
@@ -563,7 +585,7 @@ function PastRuns({ onLoad }: { onLoad: (r: SavedRun) => void }) {
             className="block w-full rounded-md px-2.5 py-2 text-left transition-colors hover:bg-accent">
             <div className="truncate text-13 text-foreground">{r.value.note || t('noNote')}</div>
             <div className="font-mono text-11 text-muted-foreground">
-              {(r.value.created_at || '').slice(0, 19).replace('T', ' ')} · {t('clustersN', { n: r.value.result?.total_clusters ?? 0 })}
+              {formatTs(r.value.created_at)} · {t('clustersN', { n: r.value.result?.total_clusters ?? 0 })}
             </div>
           </button>
         ))}

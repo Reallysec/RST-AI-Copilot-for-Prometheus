@@ -59,7 +59,6 @@ export type DialogsKey =
   | 'invReportTitle'
   | 'invFeishuDoc'
   | 'invFeishuAnnounced'
-  | 'invFeishuSubmitted'
   | 'invFeishuFailed'
   | 'invErrExport'
   | 'invLikelyFp'
@@ -151,7 +150,6 @@ export const dialogsCopy = {
     invReportTitle: '告警调查报告 · {alertType}',
     invFeishuDoc: '云文档：{url}',
     invFeishuAnnounced: '已通告 {n} 个飞书群',
-    invFeishuSubmitted: '已提交',
     invFeishuFailed: '发送失败',
     invErrExport: '导出失败',
     invLikelyFp: '疑似误报',
@@ -244,7 +242,6 @@ export const dialogsCopy = {
     invReportTitle: 'Alert investigation report · {alertType}',
     invFeishuDoc: 'Doc: {url}',
     invFeishuAnnounced: 'Announced to {n} Feishu groups',
-    invFeishuSubmitted: 'Submitted',
     invFeishuFailed: 'Send failed',
     invErrExport: 'Export failed',
     invLikelyFp: 'Likely false positive',

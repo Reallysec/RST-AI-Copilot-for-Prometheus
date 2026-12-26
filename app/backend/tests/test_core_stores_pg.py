@@ -246,3 +246,15 @@ async def test_conversation_pg_reap_and_purge(pg):
 async def test_conversation_memory_backend_can_be_forced(pg, monkeypatch):
     monkeypatch.setenv("RST_CONVERSATION_BACKEND", "memory")
     assert not conv._use_es()
+
+
+@pytest.mark.asyncio
+async def test_failed_means_every_outcome_but_success(pg):
+    """Rows up to 0.3.0 say fail / failure / error for the same thing."""
+    for outcome in ("success", "error", "fail", "failure"):
+        await audit.write_event("generate", outcome=outcome)
+    out = await audit.query_events(outcome="failed")
+    assert out["total"] == 3 and {e["outcome"] for e in out["events"]} == {"error", "fail", "failure"}
+    assert (await audit.query_events(outcome="error"))["total"] == 1  # any other value is exact
+    s = (await audit.query_events())["summary"]["over_time"]
+    assert sum(b["count"] for b in s) == 4 and sum(b["failed"] for b in s) == 3

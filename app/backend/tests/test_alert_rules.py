@@ -138,7 +138,7 @@ def test_submit_approve_remove_rollback(pg, prom, events):
     assert c.post(f"/api/alert-rules/{r3['id']}/reject").json()["status"] == "rejected"
 
     actions = [(a, o) for a, o, _ in events]
-    assert ("rule_submit", "fail") in actions
+    assert ("rule_submit", "error") in actions
     assert ("rule_deploy", "error") in actions
     for a in ("rule_deploy", "rule_remove", "rule_rollback", "rule_reject"):
         assert (a, "success") in actions

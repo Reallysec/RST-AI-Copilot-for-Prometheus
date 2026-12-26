@@ -163,7 +163,8 @@ volume was initialised with it).
 
 **Your own PostgreSQL**: PostgreSQL 16 with the pgvector extension. Point `RST_DB_URL` in `.env` at it and start only
 the gateway and Caddy: `docker compose -f docker-compose.prod.yml up -d --no-deps gateway caddy`. The gateway creates
-its tables on start; migrations only touch this product's own tables.
+its tables on start; migrations only touch this product's own tables. When `deploy.sh` replaces `.env`, it keeps
+`RST_DB_URL`, `RST_DB_USER` and `RST_DB_NAME`.
 
 ---
 
@@ -218,6 +219,29 @@ curl -k https://copilot.corp.local/readyz      # check db / prometheus
   already carries this job.
 - **Alert-rule write-back** (optional): rules the Copilot generates are written, after approval, into its own rule
   file; Prometheus has to load that directory and run with `--web.enable-lifecycle` for hot reloads.
+
+  To write rules back to Prometheus:
+
+  1. Set `RST_PROM_RULES_DIR=/app/prom-rules` in `.env` and run `docker compose -f docker-compose.prod.yml up -d`
+     (`docker-compose.sso.yml` for SSO). In the container that directory is `prom-rules/` from the install directory.
+     On start the gateway gives it to its own uid 10001; the files are readable for other users.
+  2. Let Prometheus read the directory and start it with `--web.enable-lifecycle`. If Prometheus runs in a container,
+     mount `/opt/rst-ai-copilot-for-prometheus/prom-rules:/etc/prometheus/rst-rules:ro` into it and add to `prometheus.yml`:
+
+     ```yaml
+     rule_files:
+       - /etc/prometheus/rst-rules/*.yml
+     ```
+
+     If Prometheus is installed directly on the same host, use
+     `/opt/rst-ai-copilot-for-prometheus/prom-rules/*.yml` in `rule_files`.
+  3. If Prometheus runs on another host, both must see the same directory (NFS, for example, writable for uid 10001 on
+     the gateway's side). A periodic copy does not work: the gateway has Prometheus reload right
+     after writing.
+
+  With the older setting `/app/state/prom-rules` the files stayed in the gateway's volume, where Prometheus can't read
+  them. Change it as above, recreate the container, then bring the existing files along:
+  `docker exec rst-ai-copilot-for-prometheus-gateway cp -a /app/state/prom-rules/. /app/prom-rules/`.
 
 **snmp_exporter configuration**
 
@@ -325,10 +349,11 @@ page, **effective immediately**.
 
 ### 13.2 SSO (Enterprise)
 
-**Requires an Enterprise license** (`sso_oidc`). Choose login option 2 in `deploy.sh`, or use
-`docker-compose.sso.yml` (Caddy → oauth2-proxy → gateway). Register an OIDC client at the IdP with redirect URI
+**Requires an Enterprise license** (`sso_oidc`). Choose login option 2 in `deploy.sh`; it uses
+`docker-compose.sso.yml` (Caddy → oauth2-proxy → gateway). On an install that already runs the built-in login, do not
+just start the other compose file: switch as described in §13.5. Register an OIDC client at the IdP with redirect URI
 `https://<host>/oauth2/callback` and set `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`,
-`OAUTH2_PROXY_REDIRECT_URL`, `OAUTH2_PROXY_COOKIE_SECRET` (`openssl rand -base64 32`), `OAUTH2_PROXY_COOKIE_SECURE=true`,
+`OAUTH2_PROXY_REDIRECT_URL`, `OAUTH2_PROXY_COOKIE_SECRET` (`openssl rand -base64 32 | tr '+/' '-_'`), `OAUTH2_PROXY_COOKIE_SECURE=true`,
 `OAUTH2_PROXY_REVERSE_PROXY=true` and `OAUTH2_PROXY_SKIP_OIDC_DISCOVERY=false` (`deploy.sh` writes all of them).
 Signing out clears oauth2-proxy's cookie and then ends the IdP session; otherwise the next visit logs straight back
 in. For that, set `OIDC_LOGOUT_URL` (the IdP's end-session URL; not needed for Keycloak) and add the IdP's host
@@ -378,13 +403,49 @@ administrator to accept the Commercial License Agreement; who accepted, when and
 `license_acceptances.jsonl` on the `gateway_state` volume and audited as `license_terms_accept`. Administrators can export
 all records, including EULA acceptances from 0.2.x, from `GET /api/admin/license/acceptances`.
 
+### 13.5 Switching between the built-in login and SSO
+
+The two stacks have separate volumes: `docker-compose.prod.yml` uses `pg_data`, `gateway_state` and `caddy_data`,
+`docker-compose.sso.yml` uses `sso_pg_data`, `sso_gateway_state` and `sso_caddy_data` (all prefixed with the directory
+name). Starting the other compose file directly gives you an empty, unactivated gateway. Switch with `deploy.sh`:
+
+1. `bash scripts/backup.sh`.
+2. `sudo ./deploy.sh` and choose the other login type. To move to SSO, let it replace `.env` (you enter the OIDC
+   settings; the old file is saved and the database password kept). To move back to the built-in login you can keep
+   `.env`, provided it has `RST_ADMIN_PASSWORD_HASH`.
+3. Confirm "Stop the services and copy the data". The script checks the new configuration, stops the services, copies
+   the database, the gateway state (license activation and encryption key included) and the Caddy certificates into the
+   other stack's **empty** volumes, compares every file, and starts. The fingerprint stays the same, so there is no new
+   activation. If the copy fails, the unfinished volumes are removed and the previous services started again.
+
+With your own PostgreSQL both stacks use it: the database is not copied, the gateway state still is.
+
+If the script is killed or the host restarts during the copy, the previous services stay stopped. Run `deploy.sh` again:
+choose the other login type and it starts the previous services, then prints how to remove the unfinished volumes;
+choose the previous login type and it starts as before.
+
+The original volumes are kept, and later changes are not written back to them. Once everything works, remove them with
+the command the script prints at the end.
+
+**If the target's volumes already hold data** (used before, or you are switching back), the script never overwrites it
+and stops by default:
+
+- To take the current data along: back up, run the `docker volume rm` it prints, and run `deploy.sh` again.
+- To go straight back after a switch that didn't work out: choose the previous login type and answer `y` to "Start with
+  that older data". Anything written since the switch is left behind
+  (except in your own PostgreSQL, which both stacks share).
+- If you once started the other compose file directly and found an empty gateway, the original data is still in the
+  other set of volumes; get it back the same way.
+
 ---
 
 ## 14. Upgrade / roll back
 
 **Bundle upgrade** (works offline): unpack the new bundle into **the same install directory** and re-run
 `deploy.sh`, choosing "keep the existing .env". It loads the new images and moves `GATEWAY_IMAGE_TAG` to the new
-version. `.env`, `state/` and the volumes stay; the fingerprint does not change and no re-activation is needed. The
+version. Image archives of older versions left in the directory are not loaded. If the bundle is older than the
+installed version, `deploy.sh` keeps the installed one unless you answer `y` to a downgrade (the database already has
+the newer schema, which an older version may not read). `.env`, `state/` and the volumes stay; the fingerprint does not change and no re-activation is needed. The
 gateway migrates the database schema on start.
 To read what changes first, run `bash ./deploy.sh --notes` in the unpacked bundle: it lists every version from the
 installed one to the new one, with everything under "Before you upgrade" at the top, and changes nothing.
@@ -418,7 +479,9 @@ containers are recreated under the new names (same volumes); the backup and rest
    bash deploy/rst-update.sh           # release notes, then ask (--yes: don't) → load the staged image → switch GATEWAY_IMAGE_TAG → health probe
    bash deploy/rst-update.sh --rollback # back to the previous version
    ```
-   Success needs three consecutive 200s from `/healthz`, otherwise it **rolls back automatically**. The compose files
+   Success needs a container that starts and is healthy three times in a row, otherwise it **rolls back
+   automatically**. If the host lost power or the script was killed halfway, `--rollback` returns to the version from
+   before the update; it always goes back one version, bundle upgrades included. The compose files
    and Caddyfiles from the bundle replace the installed ones (old files kept as `*.bak` and restored on rollback);
    `.env` and `./certs` are left alone.
 
@@ -439,7 +502,8 @@ activates one with `POST /api/admin/content/rollback/<version>` (which also retu
 
 Back up:
 
-- `.env` and `./state/` (machine-id + server_guid, the two halves of the fingerprint)
+- `.env` and `./state/` (machine-id + server_guid, the two halves of the fingerprint), and `./prom-rules/` if you use
+  rule write-back
 - the `gateway_state` volume (settings, model configuration, activation record, encryption key)
 - the `pg_data` volume (PostgreSQL: accounts, audit, report history, notification deliveries, knowledge-base vectors)
 - the `caddy_data` volume (internal CA root; losing it means browsers must trust a new one)
