@@ -35,7 +35,7 @@ RST AI Copilot for Prometheus 采用开放核心模式。**开源版**免费，�
 | 授权 | [AGPL-3.0](LICENSE) | [商业许可](LICENSE-COMMERCIAL.md)，无 AGPL 义务 |
 | 支持 | 社区，尽力而为 | 以订单约定为准 |
 
-14 天试用可在一个节点上解锁全部企业版功能：[console.reallysec.com](https://console.reallysec.com)。
+14 天试用可在一个节点上解锁全部企业版功能：[申请试用](https://reallysec.com/products/prometheus-ai-copilot/trial)。
 
 ## 开源承诺
 

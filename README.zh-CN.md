@@ -103,7 +103,7 @@ docker build --build-arg BACKEND_STAGE=backend-plain -t rst-copilot .
 | 授权 | AGPL-3.0 | 商业许可，无 AGPL 义务 |
 
 官方安装包里已经带有编译后的企业版模块，默认锁定。管理员在「产品激活」页激活许可证后原地解锁，不用重装，也不用迁移
-数据。[申请 14 天试用](https://console.reallysec.com) · [版本对比](EDITIONS.zh-CN.md)
+数据。[申请 14 天试用](https://reallysec.com/products/prometheus-ai-copilot/trial) · [版本对比](EDITIONS.zh-CN.md)
 
 **我们承诺：**已经开源的功能不会移进企业版；开源版不限制用户、设备、查询、告警和模型调用次数。
 [承诺全文](EDITIONS.zh-CN.md#开源承诺)

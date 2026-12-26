@@ -39,7 +39,7 @@ the open source core only.
 | Support | Community, best effort | As agreed in your order |
 
 A 14-day trial unlocks every Enterprise feature on one node:
-[console.reallysec.com](https://console.reallysec.com).
+[request a trial](https://reallysec.com/en/products/prometheus-ai-copilot/trial).
 
 ## Open source commitment
 
