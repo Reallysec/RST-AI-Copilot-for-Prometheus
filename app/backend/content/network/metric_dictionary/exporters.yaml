@@ -1,0 +1,304 @@
+# 采集链路自身的指标：blackbox_exporter（可达性、时延）、snmp_exporter（采集耗时/失败）、Prometheus 自动生成的 up/scrape_*，
+# 以及本内容包约定的辅助指标（rst_firewall_session_capacity）和规则包里的记录规则（network:*）。
+# 命名依据：blackbox_exporter / snmp_exporter / Prometheus 官方命名，无需对齐；job 名约定见 README。
+source: [blackbox_exporter, snmp_exporter, prometheus, rst_rule_pack]
+naming_basis: standard
+needs_lab_alignment: false
+vendors: [generic]
+common_labels:
+  instance: 设备名（如 core-01），snmp 与 blackbox-icmp 两侧相同 / device name, identical on snmp and blackbox-icmp
+  job: 「snmp」= SNMP 采集；「blackbox-icmp」/「blackbox-tcp」/「blackbox-http」= 探测。设备级可达性只看 blackbox-icmp（tcp/http 的 instance 是 URL 或 host:port）/ snmp, blackbox-icmp, blackbox-tcp, blackbox-http
+  module: blackbox / snmp_exporter 模块名（若 relabel 保留）/ exporter module, if kept by relabel
+
+metrics:
+  # ── blackbox_exporter ─────────────────────────────────────────────
+  - name: probe_success
+    type: gauge
+    unit: bool
+    description_zh: 本次探测是否成功（1 成功 / 0 失败）。ICMP 模块下即设备是否 ping 得通。
+    description_en: Whether the probe succeeded (1/0). For the ICMP module, whether the device answers ping.
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql:
+      - desc_zh: 当前不可达的设备
+        desc_en: Devices currently unreachable
+        expr: probe_success{job="blackbox-icmp"} == 0
+      - desc_zh: 过去 10 分钟探测失败比例（近似丢包率）
+        desc_en: Probe failure ratio over 10m (approximate loss)
+        expr: 1 - avg_over_time(probe_success{job="blackbox-icmp"}[10m])
+      - desc_zh: 过去 7 天可用率
+        desc_en: 7-day availability
+        expr: avg_over_time(probe_success{job="blackbox-icmp"}[7d])
+      - desc_zh: 按机房统计设备可达率
+        desc_en: Reachability ratio per site
+        expr: avg by (site) (probe_success{job="blackbox-icmp"})
+
+  - name: probe_duration_seconds
+    type: gauge
+    unit: seconds
+    description_zh: 整个探测耗时（含 DNS 解析、建连等）。
+    description_en: Total probe duration including DNS and setup.
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql:
+      - desc_zh: 探测耗时最长的 10 个目标
+        desc_en: Top 10 slowest probes
+        expr: topk(10, probe_duration_seconds)
+
+  - name: probe_icmp_duration_seconds
+    type: gauge
+    unit: seconds
+    description_zh: ICMP 探测各阶段耗时，label phase=resolve/setup/rtt。rtt 即往返时延。
+    description_en: ICMP probe phase durations; phase=resolve/setup/rtt. rtt is the round-trip time.
+    labels: [instance, job, module, phase]
+    vendors: [generic]
+    promql:
+      - desc_zh: 往返时延（毫秒）
+        desc_en: RTT in milliseconds
+        expr: probe_icmp_duration_seconds{phase="rtt"} * 1000
+      - desc_zh: 过去 1 小时平均时延超过 50ms 的目标
+        desc_en: Targets with 1h average RTT above 50ms
+        expr: avg_over_time(probe_icmp_duration_seconds{phase="rtt"}[1h]) > 0.05
+      - desc_zh: 时延抖动（1 小时内 RTT 标准差）
+        desc_en: Jitter (stddev of RTT over 1h)
+        expr: stddev_over_time(probe_icmp_duration_seconds{phase="rtt"}[1h])
+
+  - name: probe_icmp_reply_hop_limit
+    type: gauge
+    unit: hops
+    description_zh: 回包 TTL。突然变化说明路由路径变了。
+    description_en: Reply TTL/hop limit. A sudden change indicates a path change.
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql:
+      - desc_zh: 过去 1 小时 TTL 变化过的目标（路径变化）
+        desc_en: Targets whose reply TTL changed in the last hour
+        expr: changes(probe_icmp_reply_hop_limit[1h]) > 0
+
+  - name: probe_dns_lookup_time_seconds
+    type: gauge
+    unit: seconds
+    description_zh: 探测时 DNS 解析耗时（目标用域名时才有意义）。
+    description_en: DNS resolution time during the probe.
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql: []
+
+  - name: probe_ip_protocol
+    type: gauge
+    unit: enum
+    description_zh: 探测使用的 IP 版本（4 或 6）。
+    description_en: IP protocol version used (4 or 6).
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql: []
+
+  - name: probe_tcp_duration_seconds
+    type: gauge
+    unit: seconds
+    description_zh: TCP 探测（tcp_connect 模块）各阶段耗时，phase=resolve/connect。用于检查设备管理口 22/443 端口。
+    description_en: TCP probe phase durations (tcp_connect module); phase=resolve/connect.
+    labels: [instance, job, module, phase]
+    vendors: [generic]
+    promql: []
+
+  # ── snmp_exporter（每次采集随结果返回的指标，带设备 target 标签）────────
+  - name: snmp_scrape_duration_seconds
+    type: gauge
+    unit: seconds
+    description_zh: snmp_exporter 本次采集该设备耗时（多模块时有 module label）。接近 scrape_timeout 说明设备响应慢或表太大。
+    description_en: Time snmp_exporter spent scraping this device (module label when multi-module). Near scrape_timeout = slow agent or huge tables.
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql:
+      - desc_zh: 采集最慢的 10 台设备
+        desc_en: 10 slowest SNMP targets
+        expr: topk(10, snmp_scrape_duration_seconds)
+      - desc_zh: 过去 1 小时最大采集耗时
+        desc_en: Max scrape time over the last hour
+        expr: max_over_time(snmp_scrape_duration_seconds[1h])
+
+  - name: snmp_scrape_walk_duration_seconds
+    type: gauge
+    unit: seconds
+    description_zh: SNMP walk 阶段耗时（不含后处理）。
+    description_en: Time spent in the SNMP walk itself.
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql: []
+
+  - name: snmp_scrape_pdus_returned
+    type: gauge
+    unit: pdus
+    description_zh: 本次采集返回的 PDU（变量绑定）数，反映表的大小。
+    description_en: PDUs (varbinds) returned this scrape; reflects table size.
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql: []
+
+  - name: snmp_scrape_packets_sent
+    type: gauge
+    unit: packets
+    description_zh: 本次采集发出的 SNMP 请求包数。
+    description_en: SNMP packets sent this scrape.
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql: []
+
+  - name: snmp_scrape_packets_retried
+    type: gauge
+    unit: packets
+    description_zh: 本次采集重传的 SNMP 包数。持续非 0 说明 UDP 丢包、设备 CPU 高或 ACL/限速丢弃 SNMP。
+    description_en: SNMP packets retried this scrape. Persistently non-zero = UDP loss, busy agent or rate limiting.
+    labels: [instance, job, module]
+    vendors: [generic]
+    promql:
+      - desc_zh: 过去 15 分钟有重传的设备
+        desc_en: Targets with retries in the last 15m
+        expr: sum_over_time(snmp_scrape_packets_retried[15m]) > 0
+
+  - name: snmp_request_errors_total
+    type: counter
+    unit: errors
+    description_zh: exporter 自身 /metrics 上的 SNMP 请求错误累计（不带设备标签）。
+    description_en: SNMP request errors on the exporter's own /metrics (no per-device label).
+    labels: [job]
+    vendors: [generic]
+    promql:
+      - desc_zh: exporter 每秒错误数
+        desc_en: Exporter error rate
+        expr: rate(snmp_request_errors_total[5m])
+
+  - name: snmp_collection_duration_seconds
+    type: histogram
+    unit: seconds
+    description_zh: exporter 自身 /metrics 上按模块统计的采集耗时分布。
+    description_en: Per-module collection duration histogram on the exporter's own /metrics.
+    labels: [job, module]
+    vendors: [generic]
+    promql:
+      - desc_zh: 各模块采集耗时 P95
+        desc_en: P95 collection time per module
+        expr: histogram_quantile(0.95, sum by (module, le) (rate(snmp_collection_duration_seconds_bucket[5m])))
+
+  # ── Prometheus 自动生成 ────────────────────────────────────────────
+  - name: up
+    type: gauge
+    unit: bool
+    description_zh: 本次抓取是否成功。对 snmp 任务，0 表示 snmp_exporter 访问设备失败（超时、团体字错误、不可达）或 exporter 本身挂了。
+    description_en: Scrape success. For snmp jobs, 0 = device SNMP failed (timeout, wrong community, unreachable) or exporter down.
+    labels: [instance, job]
+    vendors: [generic]
+    promql:
+      - desc_zh: SNMP 采集失败的设备
+        desc_en: Devices failing SNMP collection
+        expr: up{job="snmp"} == 0
+      - desc_zh: SNMP 采集成功率（按任务）
+        desc_en: SNMP scrape success ratio per job
+        expr: avg by (job) (up{job="snmp"})
+      - desc_zh: ping 得通但 SNMP 采不到（多为团体字/ACL 问题）
+        desc_en: Pingable but SNMP failing (usually community/ACL)
+        expr: up{job="snmp"} == 0 and on(instance) probe_success{job="blackbox-icmp"} == 1
+
+  - name: scrape_duration_seconds
+    type: gauge
+    unit: seconds
+    description_zh: Prometheus 侧观测到的抓取耗时。
+    description_en: Scrape duration as seen by Prometheus.
+    labels: [instance, job]
+    vendors: [generic]
+    promql: []
+
+  - name: scrape_samples_scraped
+    type: gauge
+    unit: samples
+    description_zh: 本次抓取得到的样本数。设备样本数突降说明某个表没采到。
+    description_en: Samples scraped. A sudden drop means a table went missing.
+    labels: [instance, job]
+    vendors: [generic]
+    promql:
+      - desc_zh: 样本数比 1 天前少一半以上的设备
+        desc_en: Targets with less than half of yesterday's samples
+        expr: scrape_samples_scraped{job="snmp"} < 0.5 * scrape_samples_scraped{job="snmp"} offset 1d
+
+  # ── 本内容包约定 ──────────────────────────────────────────────────
+  - name: rst_firewall_session_capacity
+    type: gauge
+    unit: sessions
+    description_zh: （约定指标，台账生成，见 README）防火墙会话容量，label 只有 instance。会话接近上限告警只用这个值（决策 D2），没配置的设备不报。设备自报的上限（SRX、Palo Alto、Check Point、山石、深信服）只作参考查询，不进告警。
+    description_en: (Convention, generated by the inventory; see README) firewall session capacity. The near-limit alert uses only this value (decision D2); devices without it do not alert.
+    labels: [instance]
+    vendors: [generic]
+    promql: []
+
+  - name: rst_interface_policy
+    type: gauge
+    unit: info
+    description_zh: （约定指标，台账生成，见 README）接口告警策略，值恒为 1。policy="critical"：即使没有 ifAlias 也报接口 down；policy="ignore"：不报接口 down/抖动。没有这个指标的接口按默认规则（只报 ifAlias 非空的接口，决策 D1）。
+    description_en: (Convention, generated by the inventory) per-interface alert policy, value 1. critical = alert even without ifAlias; ignore = never alert. Default (no series) = alert only when ifAlias is set.
+    labels: [instance, ifIndex, policy]
+    vendors: [generic]
+    promql:
+      - desc_zh: 台账标为关键的接口当前状态
+        desc_en: Current state of interfaces the inventory marks critical
+        expr: ifOperStatus and on(instance, ifIndex) rst_interface_policy{policy="critical"}
+
+  - name: rst_device_ha_configured
+    type: gauge
+    unit: bool
+    description_zh: （约定指标，台账生成，见 README）设备是否配置了双机热备，1=是。只有为 1 的设备才报 HA 单元异常（决策 D6），避免单机设备的「备单元 down」误报。
+    description_en: (Convention, generated by the inventory) 1 when the device runs HA. HA unit-fault alerts only fire for devices with value 1 (decision D6).
+    labels: [instance]
+    vendors: [generic]
+    promql: []
+
+  - name: network:firewall_sessions:current
+    type: gauge
+    unit: sessions
+    description_zh: （规则包记录规则）各厂商防火墙当前会话数统一后的结果，label 为 instance/site/role/vendor。
+    description_en: (Rule pack recording rule) current firewall sessions unified across vendors.
+    labels: [instance, site, role, vendor]
+    vendors: [generic]
+    promql:
+      - desc_zh: 所有防火墙会话数 TOP 10
+        desc_en: Top 10 firewalls by sessions
+        expr: topk(10, network:firewall_sessions:current)
+
+  - name: network:firewall_session_capacity:max
+    type: gauge
+    unit: sessions
+    description_zh: （规则包记录规则）会话容量 = rst_firewall_session_capacity，并从 up{job="snmp"} 补上 site/role/vendor/model 标签。
+    description_en: (Rule pack recording rule) session capacity = rst_firewall_session_capacity, enriched with site/role/vendor/model from up{job="snmp"}.
+    labels: [instance, site, role, vendor, model]
+    vendors: [generic]
+    promql: []
+
+  - name: network:device_cpu_usage:max_percent
+    type: gauge
+    unit: percent
+    description_zh: （规则包记录规则）各厂商 CPU 统一为「每台设备最高 CPU 百分比」。私有 MIB 优先，没有私有 MIB 的设备用 HOST-RESOURCES 兜底。
+    description_en: (Rule pack recording rule) max CPU percent per device across vendors; vendor MIB first, HOST-RESOURCES fallback.
+    labels: [instance, site, role, vendor]
+    vendors: [generic]
+    promql:
+      - desc_zh: 所有设备 CPU TOP 10
+        desc_en: Top 10 devices by CPU
+        expr: topk(10, network:device_cpu_usage:max_percent)
+
+  - name: network:device_memory_usage:max_percent
+    type: gauge
+    unit: percent
+    description_zh: （规则包记录规则）各厂商内存统一为「每台设备最高内存使用百分比」。
+    description_en: (Rule pack recording rule) max memory usage percent per device across vendors.
+    labels: [instance, site, role, vendor]
+    vendors: [generic]
+    promql: []
+
+  - name: network:device_temperature:max_celsius
+    type: gauge
+    unit: celsius
+    description_zh: （规则包记录规则）各厂商温度统一为「每台设备最高温度」。
+    description_en: (Rule pack recording rule) hottest sensor per device across vendors.
+    labels: [instance, site, role, vendor]
+    vendors: [generic]
+    promql: []

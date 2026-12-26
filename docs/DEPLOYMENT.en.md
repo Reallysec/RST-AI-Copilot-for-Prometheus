@@ -1,7 +1,8 @@
 # Deployment guide — RST AI Copilot for Prometheus
 
 For implementers and operators. This is the **authoritative deployment guide**; backup details are in
-[`BACKUP.md`](BACKUP.md), license terms in [`EULA.md`](EULA.md). 中文：[`DEPLOYMENT.md`](DEPLOYMENT.md).
+[`BACKUP.md`](BACKUP.md), license terms in [`LICENSE`](../LICENSE) and
+[`LICENSE-COMMERCIAL.md`](../LICENSE-COMMERCIAL.md). 中文：[`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 > 0.1.0 is a preview for demos and pilots.
 
@@ -11,12 +12,12 @@ For implementers and operators. This is the **authoritative deployment guide**; 
 
 - **Purpose**: an AI copilot for network operations. The devices are switches, routers and firewalls; their
   metrics are collected into Prometheus by snmp_exporter (SNMP) and blackbox_exporter (ICMP / TCP / HTTP probes).
-- **Shape**: Docker only. Three containers: gateway, PostgreSQL (pgvector) and Caddy. The license gates and the
-  paid engines are Cython-compiled into the image.
+- **Shape**: Docker only. Three containers: gateway, PostgreSQL (pgvector) and Caddy. The official image also
+  holds the Enterprise modules, compiled and locked without a license.
 - **No Prometheus inside**: the gateway connects to the customer's **existing Prometheus and Alertmanager**;
   Grafana is optional (used for links only).
-- **Editions**: one bundle. Without activation it runs as the free Community edition (1 user); Professional and
-  Enterprise are activated in the UI (§10).
+- **Editions**: one bundle. Without activation it runs as the free open source edition, with no limit on
+  users; Enterprise is activated in the UI (§10).
 - **Single replica, built-in login by default**; multiple users and SSO in §13.
 
 ```
@@ -26,7 +27,7 @@ operator browser ──HTTPS(443)──▶ Caddy ──HTTP(internal)──▶ A
                                                             ├─▶ customer Prometheus :9090 / Alertmanager :9093
                                                             ├─▶ model endpoint (Volcengine Ark / self-hosted) :443
                                                             ├─▶ notification channels (Feishu / DingTalk / WeCom / email / webhook)
-                                                            └─▶ license.reallysec.com :443 (activation / heartbeat / updates)
+                                                            └─▶ license.reallysec.com :443 (Enterprise activated online only)
 ```
 
 Containers: `rst-ai-copilot-for-prometheus-gateway`, `rst-ai-copilot-for-prometheus-postgres`, `rst-ai-copilot-for-prometheus-caddy`.
@@ -47,7 +48,7 @@ Containers: `rst-ai-copilot-for-prometheus-gateway`, `rst-ai-copilot-for-prometh
 | Collection | snmp_exporter, blackbox_exporter (vendors are recognised by `sysObjectID`, see §8) |
 | Model | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`: Volcengine Ark, any OpenAI-compatible endpoint, local vLLM / Ollama |
 | Access name | **host name or IP** (see §3); the certificate is self-signed by default |
-| License | none for Community; Professional / Enterprise are activated in the UI (§10) |
+| License | none for the open source edition; Enterprise is activated in the UI (§10) |
 
 ---
 
@@ -225,7 +226,7 @@ official generator from public MIBs, with module names matching `vendors.yaml`. 
 snmp_exporter (keep community strings / SNMPv3 in a separate `auths.yml`) and pick modules per device type;
 regenerate on site when adding vendor MIBs. Sangfor AF has no public MIB: `sangfor.snmp.yml` is an unverified
 placeholder until the MIB is exported from the AF UI (System Settings → Download MIB) and the config regenerated.
-Steps: `deploy/snmp_exporter/README.md`; verification record: `docs/MIB-VERIFICATION.md`.
+Steps: `deploy/snmp_exporter/README.md`.
 
 **Alertmanager**
 
@@ -247,20 +248,21 @@ The former network-lab demo needed the repository's `lab/` directory, which is n
 
 ## 10. Activate a license (bound to this host)
 
-**Community needs no activation** (1 user). For Professional, Enterprise or a trial:
+**The open source edition needs no activation.** For Enterprise or a trial:
 
 Sign in as **admin** at `https://<host>/v2/` → **License** in the sidebar (`/v2/license`). Only admins can activate.
 
 **Online** (default, needs outbound `license.reallysec.com:443`):
 
 1. Paste the license key on the "Online" tab.
-2. Click **Activate**; the status turns "valid" and the license binds to this host's fingerprint.
+2. Read the Commercial License Agreement and tick the box to accept it.
+3. Click **Activate**; the status turns "valid" and the license binds to this host's fingerprint.
 
 **Offline** (Enterprise, for hosts without internet access):
 
 1. On the "Offline" tab copy the **host fingerprint**.
 2. Give it to the vendor and receive an offline license file (`.lic`) bound to that fingerprint.
-3. Upload the file and **Activate**; it is verified locally.
+3. Upload the file, accept the Commercial License Agreement and **Activate**; it is verified locally.
 
 > ⚠️ **Never regenerate `state/machine-id` / `state/server_guid`**: new files mean new hardware and a new activation.
 
@@ -292,7 +294,7 @@ Changing it signs out every open session. With multiple accounts, admins reset o
 - **Reports** (`/v2/reports`): daily and weekly network operations reports covering the alert overview, top-utilised
   links, errors and discards, device availability, capacity risk and summaries of AI investigations. Generate on
   demand or on a schedule; the history is kept in PostgreSQL and can be exported.
-  The whole reports page is Professional (`reports`); Community sees it locked.
+  Scheduled reports need an Enterprise license (`scheduled_reports`).
   Capacity risk: without capacity forecast (`capacity_forecast`) in the license it lists the current utilization
   ranking only; with it, it fits the trend over
   the report period (daily 1 day, weekly 7 days, monthly 30 days) and extrapolates it, and objects with less history
@@ -311,8 +313,7 @@ Changing it signs out every open session. With multiple accounts, admins reset o
 
 ## 13. Multiple users and SSO
 
-Community has one user (admin). Professional and Enterprise licenses carry a seat count, `max_users`; the gateway
-keeps the number of **enabled** accounts within it.
+Neither edition limits the number of users. SSO is an Enterprise feature.
 
 Pick one of two paths depending on whether the customer has an IdP; **never both**.
 
@@ -372,10 +373,10 @@ settings, user and license changes, and so on) and every model call is recorded 
 log page. To turn it off, set `RST_AUDIT_ENABLED=false` in `.env` (`0` / `no` also work) and recreate the gateway
 container with `docker compose up -d`. Without a database nothing is recorded.
 
-**EULA acceptance**: every account (SSO users included) confirms the EULA at first sign-in and after each EULA
-version change; until then business endpoints answer 403. Acceptances (account, time, version) are stored in the
-PostgreSQL table `rst_eula_acceptances` and audited as `eula_accept`. Without per-user identity (ops token only) an
-administrator accepts once for the whole installation.
+**License agreement**: the open source edition asks nobody to accept anything. Activating a license requires the
+administrator to accept the Commercial License Agreement; who accepted, when and which version is kept in
+`license_acceptances.jsonl` on the `gateway_state` volume and audited as `license_terms_accept`. Administrators can export
+all records, including EULA acceptances from 0.2.x, from `GET /api/admin/license/acceptances`.
 
 ---
 
@@ -385,6 +386,14 @@ administrator accepts once for the whole installation.
 `deploy.sh`, choosing "keep the existing .env". It loads the new images and moves `GATEWAY_IMAGE_TAG` to the new
 version. `.env`, `state/` and the volumes stay; the fingerprint does not change and no re-activation is needed. The
 gateway migrates the database schema on start.
+To read what changes first, run `bash ./deploy.sh --notes` in the unpacked bundle: it lists every version from the
+installed one to the new one, with everything under "Before you upgrade" at the top, and changes nothing.
+`deploy.sh` shows it too.
+
+**Update history**: Settings → Online update keeps the last three updates (online, offline bundle or command line)
+with their time, result and changes; a failed one states why and which version runs afterwards. The host script writes
+the records to `.updater/public/history/`, which the gateway sees read-only. When it may not write there, the gateway
+notes only the version change, without an operator.
 
 **Upgrading from 0.1.x to 0.2.0 (once, by hand)**: from 0.2.0 the bundle, its top directory, the images and the
 containers are named `RST-AI-Copilot-for-Prometheus-*` / `rst-ai-copilot-for-prometheus-*`. A 0.1.x gateway looks for
@@ -406,7 +415,7 @@ containers are recreated under the new names (same volumes); the backup and rest
    and per-artifact sha256 are checked, fail-closed, into `./release/staging`.
 2. **Host**:
    ```bash
-   bash deploy/rst-update.sh           # load the staged image → switch GATEWAY_IMAGE_TAG → health probe
+   bash deploy/rst-update.sh           # release notes, then ask (--yes: don't) → load the staged image → switch GATEWAY_IMAGE_TAG → health probe
    bash deploy/rst-update.sh --rollback # back to the previous version
    ```
    Success needs three consecutive 200s from `/healthz`, otherwise it **rolls back automatically**. The compose files

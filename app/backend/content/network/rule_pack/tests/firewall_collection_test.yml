@@ -1,0 +1,173 @@
+rule_files:
+  - ../network.rules.yml
+evaluation_interval: 1m
+
+tests:
+  # 会话数（决策 D2）：FortiGate 90 万 / 台账容量 100 万 -> 告警，标签从 up 补齐；
+  # Palo Alto 9.5 万 / 设备自报上限 10 万，但台账没配置容量 -> 不告警
+  - interval: 1m
+    input_series:
+      - series: 'fgSysSesCount{instance="fw1",job="snmp",site="dc1",role="firewall",vendor="fortinet",model="FortiGate-600F"}'
+        values: '900000x15'
+      - series: 'up{instance="fw1",job="snmp",site="dc1",role="firewall",vendor="fortinet",model="FortiGate-600F"}'
+        values: '1x15'
+      - series: 'rst_firewall_session_capacity{instance="fw1"}'
+        values: '1000000x15'
+      - series: 'panSessionActive{instance="pa1",job="snmp",vendor="paloalto"}'
+        values: '95000x15'
+      - series: 'panSessionMax{instance="pa1",job="snmp",vendor="paloalto"}'
+        values: '100000x15'
+      - series: 'up{instance="pa1",job="snmp",vendor="paloalto"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: NetworkFirewallSessionsNearLimit
+        exp_alerts:
+          - exp_labels: {severity: warning, category: firewall, instance: fw1, site: dc1, role: firewall, vendor: fortinet, model: FortiGate-600F}
+            exp_annotations:
+              summary: 'Firewall fw1 session table is filling up'
+              summary_zh: '防火墙 fw1 会话数接近上限'
+              description: 'Sessions on fw1 (fortinet) are at 90% of capacity (> 80% for 10m).'
+              description_zh: 'fw1（fortinet）会话数已达容量的 90%，持续 10 分钟超过 80%。'
+              runbook: runbooks/firewall_sessions_near_limit.md
+    promql_expr_test:
+      # 容量记录规则必须带上设备标签（第一版 vendor 为空的问题）
+      - expr: network:firewall_session_capacity:max
+        eval_time: 5m
+        exp_samples:
+          - labels: 'network:firewall_session_capacity:max{instance="fw1",site="dc1",role="firewall",vendor="fortinet",model="FortiGate-600F"}'
+            value: 1000000
+
+  # HA 切换：ASA 主单元从 active(9) 变为 standby(10)；华为 VGMP 3 -> 4；Palo Alto HA 状态 active -> passive（info 指标）
+  - interval: 1m
+    input_series:
+      - series: 'cfwHardwareStatusValue{instance="asa1",job="snmp",cfwHardwareType="6"}'
+        values: '9 9 9 10 10 10 10'
+      - series: 'hwVgmpGroupCfgState{instance="usg1",job="snmp",hwVgmpGroupCfgID="1"}'
+        values: '3 3 3 4 4 4 4'
+      - series: 'panSysHAState{instance="pa1",job="snmp",panSysHAState="active",vendor="paloalto"}'
+        values: '1 1 1 _ _ _ _'
+      - series: 'panSysHAState{instance="pa1",job="snmp",panSysHAState="passive",vendor="paloalto"}'
+        values: '_ _ _ 1 1 1 1'
+      # 状态不变的设备不告警
+      - series: 'panSysHAState{instance="pa2",job="snmp",panSysHAState="active",vendor="paloalto"}'
+        values: '1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: NetworkFirewallHaFailover
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: NetworkFirewallHaFailover
+        exp_alerts:
+          - exp_labels: {severity: warning, category: firewall, instance: asa1, job: snmp, cfwHardwareType: "6"}
+            exp_annotations:
+              summary: 'HA failover on firewall asa1'
+              summary_zh: '防火墙 asa1 发生主备切换'
+              description: 'The HA role of asa1 changed in the last 10 minutes.'
+              description_zh: 'asa1 的双机热备角色在过去 10 分钟内发生变化。'
+              runbook: runbooks/firewall_ha.md
+          - exp_labels: {severity: warning, category: firewall, instance: usg1, job: snmp, hwVgmpGroupCfgID: "1"}
+            exp_annotations:
+              summary: 'HA failover on firewall usg1'
+              summary_zh: '防火墙 usg1 发生主备切换'
+              description: 'The HA role of usg1 changed in the last 10 minutes.'
+              description_zh: 'usg1 的双机热备角色在过去 10 分钟内发生变化。'
+              runbook: runbooks/firewall_ha.md
+          - exp_labels: {severity: warning, category: firewall, instance: pa1, vendor: paloalto}
+            exp_annotations:
+              summary: 'HA failover on firewall pa1'
+              summary_zh: '防火墙 pa1 发生主备切换'
+              description: 'The HA role of pa1 changed in the last 10 minutes.'
+              description_zh: 'pa1 的双机热备角色在过去 10 分钟内发生变化。'
+              runbook: runbooks/firewall_ha.md
+
+  # HA 单元异常（决策 D6）：asa1 备单元 down 且台账标记已配置 HA -> 告警；
+  # asa2 同样备单元 down 但没有 rst_device_ha_configured（单机）-> 不告警；asa3 标记为 0 -> 不告警
+  - interval: 1m
+    input_series:
+      - series: 'cfwHardwareStatusValue{instance="asa1",job="snmp",cfwHardwareType="7"}'
+        values: '3x10'
+      - series: 'rst_device_ha_configured{instance="asa1"}'
+        values: '1x10'
+      - series: 'cfwHardwareStatusValue{instance="asa2",job="snmp",cfwHardwareType="7"}'
+        values: '3x10'
+      - series: 'cfwHardwareStatusValue{instance="asa3",job="snmp",cfwHardwareType="7"}'
+        values: '3x10'
+      - series: 'rst_device_ha_configured{instance="asa3"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: NetworkFirewallHaUnitDown
+        exp_alerts:
+          - exp_labels: {severity: warning, category: firewall, instance: asa1, job: snmp, cfwHardwareType: "7"}
+            exp_annotations:
+              summary: 'HA unit fault on firewall asa1'
+              summary_zh: '防火墙 asa1 HA 单元异常'
+              description: 'An HA unit or group of asa1 has been in an abnormal state (value 3) for 5 minutes; redundancy is lost.'
+              description_zh: 'asa1 的 HA 单元/组状态异常（状态值 3）已持续 5 分钟，冗余已失去。'
+              runbook: runbooks/firewall_ha.md
+
+  # HA 未同步：FortiGate A-P 模式下成员 2 未同步；单机 FortiGate 不告警
+  - interval: 1m
+    input_series:
+      - series: 'fgHaStatsSyncStatus{instance="fw1",job="snmp",fgHaStatsIndex="2"}'
+        values: '0x20'
+      - series: 'fgHaSystemMode{instance="fw1",job="snmp"}'
+        values: '3x20'
+      - series: 'fgHaStatsSyncStatus{instance="fw9",job="snmp",fgHaStatsIndex="1"}'
+        values: '0x20'
+      - series: 'fgHaSystemMode{instance="fw9",job="snmp"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NetworkFirewallHaOutOfSync
+        exp_alerts:
+          - exp_labels: {severity: warning, category: firewall, instance: fw1, job: snmp, fgHaStatsIndex: "2"}
+            exp_annotations:
+              summary: 'HA members of fw1 are out of sync'
+              summary_zh: '防火墙 fw1 HA 成员配置未同步'
+              description: 'HA member 2 of fw1 has been unsynchronized for more than 15 minutes.'
+              description_zh: 'fw1 的 HA 成员 2 配置未同步已超过 15 分钟。'
+              runbook: runbooks/firewall_ha.md
+
+  # SNMP 采集失败：sw1 能 ping 通但 SNMP 失败 -> 告警；sw2 ping 也不通 -> 只报不可达，不报 SNMP
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="sw1",job="snmp"}'
+        values: '0x10'
+      - series: 'probe_success{instance="sw1",job="blackbox-icmp"}'
+        values: '1x10'
+      - series: 'up{instance="sw2",job="snmp"}'
+        values: '0x10'
+      - series: 'probe_success{instance="sw2",job="blackbox-icmp"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: SnmpScrapeFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, category: collection, instance: sw1, job: snmp}
+            exp_annotations:
+              summary: 'SNMP collection failing for sw1'
+              summary_zh: 'sw1 SNMP 采集失败'
+              description: 'Job snmp cannot collect SNMP metrics from sw1 for more than 5 minutes.'
+              description_zh: '任务 snmp 无法从 sw1 采集 SNMP 指标，已超过 5 分钟。'
+              runbook: runbooks/snmp_scrape_failed.md
+
+  # SNMP 采集慢（按模块）
+  - interval: 1m
+    input_series:
+      - series: 'snmp_scrape_duration_seconds{instance="sw1",job="snmp",module="if_mib"}'
+        values: '9.5x20'
+      - series: 'snmp_scrape_duration_seconds{instance="sw2",job="snmp",module="if_mib"}'
+        values: '1.2x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SnmpScrapeSlow
+        exp_alerts:
+          - exp_labels: {severity: warning, category: collection, instance: sw1, job: snmp, module: if_mib}
+            exp_annotations:
+              summary: 'SNMP collection for sw1 is close to timing out'
+              summary_zh: 'sw1 SNMP 采集耗时接近超时'
+              description: 'SNMP scrape of sw1 (module if_mib) takes 9.5s (> 8s for 15m).'
+              description_zh: 'sw1 的 SNMP 采集（模块 if_mib）耗时 9.5 秒，持续 15 分钟超过 8 秒。'
+              runbook: runbooks/snmp_scrape_slow.md

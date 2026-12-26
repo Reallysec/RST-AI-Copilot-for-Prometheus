@@ -1,0 +1,72 @@
+# LLDP-MIB (IEEE 802.1AB) — 邻居发现，用于拓扑（阶段 6）和「接口对端是谁」类问答。
+# 命名：snmp_exporter generator 默认规则，已与 lab（2026-10-05，模块 lldp）核对。lldpStats* 统计对象 lab 不产出，未收录。
+# 字符串类对象（DisplayString / PortId）被 generator 输出为「值恒为 1、字符串放在同名 label」的指标。
+source: LLDP-MIB
+snmp_exporter_modules: [lldp]
+naming_basis: generator_default_inferred
+needs_lab_alignment: false
+vendors: [huawei, h3c, cisco]
+common_labels:
+  lldpRemTimeMark: 远端表索引之一（时间戳），邻居重新学习时会变 / index part, changes on relearn
+  lldpRemLocalPortNum: 本端端口号，对应 lldpLocPortNum；lab 与华为/H3C 多数机型等于 ifIndex，Cisco/Juniper 不一定 / local port number (equals ifIndex in the lab)
+  lldpRemIndex: 远端条目索引 / remote entry index
+
+metrics:
+  - name: lldpRemSysName
+    oid: 1.0.8802.1.1.2.1.4.1.1.9
+    type: gauge
+    unit: info
+    description_zh: 邻居设备系统名。值恒为 1，系统名在同名 label lldpRemSysName 中。
+    description_en: Neighbor system name; value is 1, the name is in the lldpRemSysName label.
+    labels: [lldpRemTimeMark, lldpRemLocalPortNum, lldpRemIndex, lldpRemSysName]
+    vendors: [huawei, h3c, cisco]
+    promql:
+      - desc_zh: 某设备的所有 LLDP 邻居
+        desc_en: All LLDP neighbors of a device
+        expr: lldpRemSysName{instance="10.0.0.1"}
+      - desc_zh: 每台设备的邻居数量
+        desc_en: Neighbor count per device
+        expr: count by (instance) (lldpRemSysName)
+
+  - name: lldpRemPortId
+    oid: 1.0.8802.1.1.2.1.4.1.1.7
+    type: gauge
+    unit: info
+    description_zh: 邻居端口 ID（多为端口名或 MAC），值恒为 1，内容在 label lldpRemPortId。
+    description_en: Neighbor port ID (name or MAC), carried in the lldpRemPortId label.
+    labels: [lldpRemTimeMark, lldpRemLocalPortNum, lldpRemIndex, lldpRemPortId]
+    vendors: [huawei, h3c, cisco]
+    promql: []
+
+  - name: lldpRemPortDesc
+    oid: 1.0.8802.1.1.2.1.4.1.1.8
+    type: gauge
+    unit: info
+    description_zh: 邻居端口描述，内容在 label lldpRemPortDesc。
+    description_en: Neighbor port description, in the lldpRemPortDesc label.
+    labels: [lldpRemTimeMark, lldpRemLocalPortNum, lldpRemIndex, lldpRemPortDesc]
+    vendors: [huawei, h3c, cisco]
+    promql: []
+
+  - name: lldpRemChassisId
+    oid: 1.0.8802.1.1.2.1.4.1.1.5
+    type: gauge
+    unit: info
+    description_zh: 邻居机框 ID（通常是桥 MAC），内容在 label lldpRemChassisId。
+    description_en: Neighbor chassis ID (usually bridge MAC), in the lldpRemChassisId label.
+    labels: [lldpRemTimeMark, lldpRemLocalPortNum, lldpRemIndex, lldpRemChassisId]
+    vendors: [huawei, h3c, cisco]
+    promql: []
+
+  - name: lldpLocPortId
+    oid: 1.0.8802.1.1.2.1.3.7.1.3
+    type: gauge
+    unit: info
+    description_zh: 本端端口 ID，用 lldpLocPortNum 把远端表映射回本端接口名。
+    description_en: Local port ID; maps lldpRemLocalPortNum back to a local interface name.
+    labels: [lldpLocPortNum, lldpLocPortId]
+    vendors: [huawei, h3c, cisco]
+    promql:
+      - desc_zh: 邻居表加上本端端口名
+        desc_en: Neighbor table enriched with local port name
+        expr: lldpRemSysName * on(instance, lldpRemLocalPortNum) group_left(lldpLocPortId) label_replace(lldpLocPortId, "lldpRemLocalPortNum", "$1", "lldpLocPortNum", "(.*)")

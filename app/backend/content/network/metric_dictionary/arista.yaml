@@ -1,0 +1,54 @@
+# Arista（第二档：CPU、内存、温度）。EOS 走标准 MIB：CPU 用 HOST-RESOURCES-MIB hrProcessorLoad，
+# 内存用 hrStorage（"RAM"），温度用 ENTITY-SENSOR-MIB。没有需要私有 MIB 的项，指标定义见
+# host_resources_mib.yaml、entity_sensor_mib.yaml；这里只列 Arista 上的典型写法。
+source: [HOST-RESOURCES-MIB, ENTITY-SENSOR-MIB]
+snmp_exporter_modules: [hrDevice, hrStorage, entity_sensor]
+naming_basis: standard
+needs_lab_alignment: false
+vendors: [arista]
+tier: 2
+applies_to: 7000 系列数据中心交换机（EOS）
+common_labels: {}
+
+metrics:
+  - name: hrProcessorLoad
+    oid: 1.3.6.1.2.1.25.3.3.1.2
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: EOS 各 CPU 核负载。
+    description_en: Per-core CPU load on EOS.
+    labels: [hrDeviceIndex]
+    vendors: [arista]
+    promql:
+      - desc_zh: Arista 交换机平均 CPU
+        desc_en: Average CPU per Arista switch
+        expr: avg by (instance) (hrProcessorLoad{vendor="arista"})
+
+  - name: hrStorageUsed
+    oid: 1.3.6.1.2.1.25.2.3.1.6
+    oid_verified: true
+    type: gauge
+    unit: allocation_units
+    description_zh: EOS 真机内存条目描述为 "RAM"（lab 为 "Physical memory"），用正则同时匹配两种。
+    description_en: EOS describes memory as "RAM" (lab - "Physical memory"); the regex matches both.
+    labels: [hrStorageIndex, hrStorageDescr]
+    vendors: [arista]
+    promql:
+      - desc_zh: Arista 内存使用率
+        desc_en: Arista memory usage ratio
+        expr: hrStorageUsed{vendor="arista", hrStorageDescr=~"(?i).*(physical memory|ram).*"} / hrStorageSize{vendor="arista", hrStorageDescr=~"(?i).*(physical memory|ram).*"}
+
+  - name: entPhySensorValue
+    oid: 1.3.6.1.2.1.99.1.1.1.4
+    oid_verified: true
+    type: gauge
+    unit: raw
+    description_zh: EOS 温度传感器，precision 通常为 1（读数 /10）。
+    description_en: EOS temperature sensors; precision is usually 1 (divide by 10).
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [arista]
+    promql:
+      - desc_zh: Arista 最高温度
+        desc_en: Hottest sensor per Arista switch
+        expr: max by (instance) ((entPhySensorValue{vendor="arista"} / 10 ^ entPhySensorPrecision) and on(instance, entPhysicalIndex) entPhySensorType == 8)

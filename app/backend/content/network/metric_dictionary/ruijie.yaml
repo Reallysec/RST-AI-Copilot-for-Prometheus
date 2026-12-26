@@ -1,0 +1,89 @@
+# 锐捷（Ruijie）：RUIJIE-PROCESS-MIB（CPU）、RUIJIE-MEMORY-MIB（内存）、RUIJIE-SYSTEM-MIB（温度/风扇/电源）。
+# 命名：指标名沿用内容包名字，与 MIB 对象名不同的在 mib_object 注明（deploy/snmp_exporter/generator.yml 用 overrides.name 改名）。
+# 2026-10-06 按 LibreNMS RUIJIE-*-MIB 核实：索引 label 改为 MIB 的 INDEX 对象名，风扇表是三段索引。
+# 不覆盖：RG-WALL 防火墙会话数和 HA——没有核实过的 OID，lab 里也没有锐捷防火墙，见 README「已知覆盖缺口」。
+source: [RUIJIE-PROCESS-MIB, RUIJIE-MEMORY-MIB, RUIJIE-SYSTEM-MIB]
+snmp_exporter_modules: [ruijie]
+naming_basis: generator_default_inferred
+needs_lab_alignment: false
+lab_confidence: high
+vendors: [ruijie]
+tier: 1
+applies_to: RG-S 系列交换机（S2910/S5750/S6250/N18000）、RG-RSR 路由器
+common_labels: {}
+
+metrics:
+  - name: ruijieCPUUtilization5Min
+    oid: 1.3.6.1.4.1.4881.1.1.10.2.36.1.2.1.5
+    mib_object: RUIJIE-PROCESS-MIB::ruijieNodeCPUTotal5min
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 5 分钟平均 CPU 利用率，按 CPU 节点分条（堆叠/框式每个节点一条）。
+    description_en: 5-minute average CPU usage, one series per CPU node.
+    labels: [ruijieNodeCPUTotalIndex]
+    vendors: [ruijie]
+    promql:
+      - desc_zh: CPU 超过 80% 的锐捷设备
+        desc_en: Ruijie devices with CPU > 80%
+        expr: max by (instance) (ruijieCPUUtilization5Min) > 80
+
+  - name: ruijieMemoryPoolCurrentUtilization
+    oid: 1.3.6.1.4.1.4881.1.1.10.2.35.1.1.1.3
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 内存池当前利用率。
+    description_en: Current memory pool usage.
+    labels: [ruijieMemoryPoolIndex]
+    vendors: [ruijie]
+    promql:
+      - desc_zh: 每台锐捷设备内存使用率
+        desc_en: Memory usage per Ruijie device
+        expr: max by (instance) (ruijieMemoryPoolCurrentUtilization)
+
+  - name: ruijieSystemTemperatureCurrent
+    oid: 1.3.6.1.4.1.4881.1.1.10.2.1.1.44.1.5
+    mib_object: RUIJIE-SYSTEM-MIB::ruijieSystemMultipleTemperatureCurrent
+    oid_verified: true
+    type: gauge
+    unit: celsius
+    description_zh: 温度传感器当前读数（摄氏度），三段索引：设备号/槽位/传感器号。
+    description_en: Current sensor temperature in Celsius; indexed by device / slot / sensor.
+    labels: [ruijieSystemMultipleTemperatureDeviceIndex, ruijieSystemMultipleTemperatureSlotIndex, ruijieSystemMultipleTemperatureIndex]
+    vendors: [ruijie]
+    promql:
+      - desc_zh: 每台锐捷设备最高温度
+        desc_en: Hottest sensor per Ruijie device
+        expr: max by (instance) (ruijieSystemTemperatureCurrent)
+
+  - name: ruijieSystemFanStatus
+    oid: 1.3.6.1.4.1.4881.1.1.10.2.1.1.43.1.4
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: noexist, 2: existnopower, 3: existreadypower, 4: normal, 5: powerbutabnormal, 6: unknow}
+    description_zh: 风扇状态，4=正常，5=上电但异常。
+    description_en: Fan status; 4=normal, 5=powered but abnormal.
+    labels: [ruijieSystemFanStatusDeviceIndex, ruijieSystemFanStatusFanIndex, ruijieSystemFanStatusIndex]
+    vendors: [ruijie]
+    promql:
+      - desc_zh: 异常风扇
+        desc_en: Abnormal fans
+        expr: ruijieSystemFanStatus == 5
+
+  - name: ruijieSystemPowerStatus
+    oid: 1.3.6.1.4.1.4881.1.1.10.2.1.1.41.1.3
+    mib_object: RUIJIE-SYSTEM-MIB::ruijieSystemElectricalInformationStatus
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: noexist, 2: existnopower, 3: existreadypower, 4: normal, 5: powerbutabnormal, 6: unknow}
+    description_zh: 电源状态，4=正常，2=在位但未供电，5=上电但异常。
+    description_en: PSU status; 4=normal, 2=present but unpowered, 5=powered but abnormal.
+    labels: [ruijieSystemElectricalInformationDeviceIndex, ruijieSystemElectricalInformationIndex]
+    vendors: [ruijie]
+    promql:
+      - desc_zh: 异常电源
+        desc_en: Abnormal PSUs
+        expr: ruijieSystemPowerStatus == 2 or ruijieSystemPowerStatus == 5

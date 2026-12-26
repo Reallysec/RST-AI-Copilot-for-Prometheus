@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/product-mark.svg" width="96" height="96" alt="RST AI Copilot for Prometheus">
+  <img src="app/frontend/public/product-mark.svg" width="96" height="96" alt="RST AI Copilot for Prometheus">
 </p>
 
 <h1 align="center">RST AI Copilot for Prometheus</h1>
@@ -8,7 +8,7 @@
   <b>Run your network monitoring in plain language.</b><br>
   A self-hosted AI copilot for network operations that sits next to your existing Prometheus®, Alertmanager and Grafana:<br>
   metric queries, alert triage and root-cause investigation, alert-rule generation, and daily / weekly reports<br>
-  for switches, routers and firewalls. Read-only queries, offline deployment, every model call audited.
+  for switches, routers and firewalls. Open source, read-only queries, offline deployment, every model call audited.
 </p>
 
 <p align="center">
@@ -42,7 +42,15 @@ You need a Linux host (Docker Engine 24+, Compose v2) that can reach your Promet
 recommended; without one, queries fall back to keyword generation and are marked low-confidence
 ([full requirements](https://reallysec.com/en/docs/prometheus-ai-copilot/install/requirements)).
 
-With the delivery bundle:
+Install with one command:
+
+```bash
+curl -fsSL https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/releases/latest/download/install.sh | sudo bash
+```
+
+The script downloads the latest bundle, verifies it, unpacks it and runs `deploy.sh`. No account, registration or
+activation is needed. Or download the bundle from
+[Releases](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/releases) yourself:
 
 ```bash
 sha256sum -c RST-AI-Copilot-for-Prometheus-<version>.tar.gz.sha256
@@ -58,7 +66,16 @@ under Settings → Data sources, which tests the connection before saving.
 
 Upgrade, rollback, backup, SSO and every `.env` key: [installation docs](https://reallysec.com/en/docs/prometheus-ai-copilot/install/deploy).
 
+To build the image from this source instead of installing the official bundle:
+
+```bash
+docker build --build-arg BACKEND_STAGE=backend-plain -t rst-copilot .
+```
+
 ## Features
+
+Everything here is open source, with no limit on users, devices, queries, alerts or model calls, except the points
+marked *Enterprise*. You bring your own model.
 
 - **Natural-language queries**: questions become PromQL, validated on Prometheus before running and repaired
   automatically when validation fails; multi-turn follow-ups; results as time-series charts and tables.
@@ -66,21 +83,23 @@ Upgrade, rollback, backup, SSO and every `.env` key: [installation docs](https:/
   knowledge base (pgvector retrieval) that investigations cite.
 - **Live alerts and silences**: alerts read from Alertmanager with Grafana links; create and expire silences,
   all audited.
-- **Alert triage and root-cause investigation**: batch triage grouped by device and interface; an agentic
-  investigation that gathers evidence from live metrics step by step and ends with a conclusion and actions.
+- **Alert triage and root-cause investigation**: batch triage grouped by device and interface, noise
+  reduction, and an investigation that gathers evidence once and ends with a conclusion and actions.
+  *Enterprise*: autonomous investigation over several rounds, and incident reports.
 - **Alert rules**: write a rule by hand or have the AI draft it, then approve → write the Copilot's own rule file →
   Prometheus hot reload → roll back.
 - **Network operations**: device inventory (with interface `ifAlias`), network posture, monitoring-coverage
-  baseline, capacity forecasting, Prometheus / Alertmanager self-check.
+  baseline, Prometheus / Alertmanager self-check. *Enterprise*: capacity forecasting.
 - **Reports**: daily and weekly network operations reports covering alerts, top-utilised links, errors and
-  discards, device availability, capacity risk and AI investigation summaries; history, schedules, export.
+  discards, device availability, current utilisation and AI investigation summaries; history and export.
+  *Enterprise*: schedules and capacity forecasts in reports.
 - **Notifications**: Feishu, DingTalk, WeCom, email and webhook. **Only AI output is delivered**
   (investigation conclusions, daily / weekly reports). Alert routing is not replaced: grouping, inhibition
   and paging stay with your Alertmanager, so nobody gets the same alert twice.
-- **Privacy and audit**: three label-masking levels (cloud / private / local model), audit events, optional
-  audit forwarding.
-- **Sign-in and roles**: local accounts with three roles (`admin` / `operator` / `viewer`), optional OIDC single
-  sign-on (Keycloak, which can federate LDAP / AD).
+- **Privacy and audit**: three label-masking levels (cloud / private / local model), audit events.
+  *Enterprise*: audit forwarding.
+- **Sign-in and roles**: local accounts with three roles (`admin` / `operator` / `viewer`). *Enterprise*: OIDC
+  single sign-on (Okta, Microsoft Entra ID, Google Workspace, Keycloak, which can federate LDAP / AD).
 
 <table>
   <tr>
@@ -89,22 +108,25 @@ Upgrade, rollback, backup, SSO and every `.env` key: [installation docs](https:/
   </tr>
 </table>
 
-## Editions
+## Enterprise edition
 
-One bundle for every edition: without a license it runs as the free Community edition (one user); activating a
-license on the License page (`/v2/license`) unlocks Professional or Enterprise in place, without reinstalling: data
-and host fingerprint are kept.
+For teams that want the AI to do more of the legwork, or that have to fit into an organisation:
 
-- **Community** (free): natural-language queries, live alerts and silences, label masking, metric dictionary,
-  knowledge base, device inventory, monitoring coverage, network posture, hand-written alert rules with approval,
-  write-back and rollback, local audit log, notification setup, online updates.
-- **Professional** (per user): batch alert triage, agentic alert investigation with incident reports, AI alert-rule
-  generation, Prometheus / Alertmanager self-check, capacity forecasting, alert noise reduction and reports.
-- **Enterprise**: OIDC single sign-on, audit forwarding, multi-provider model failover, offline license activation
-  and more nodes.
+| | Open source | Enterprise |
+|---|:---:|:---:|
+| Everything under [Features](#features) not marked *Enterprise* | ✅ | ✅ |
+| **Autonomous investigation**: the AI gathers evidence over several rounds | — | ✅ |
+| **Incident reports**, **scheduled reports**, **capacity forecasts** | — | ✅ |
+| **Single sign-on** (OIDC), **audit forwarding** to a SIEM, **failover** between models | — | ✅ |
+| **Offline license activation**, several nodes | — | ✅ |
+| License | AGPL-3.0 | Commercial, no AGPL obligations |
 
-A 14-day trial covers every Enterprise feature on one host. Paid features stay visible in Community: clicking one
-opens an upgrade dialog. See the [editions page](https://reallysec.com/en/docs/prometheus-ai-copilot/editions).
+The official bundle already contains the Enterprise modules, compiled and locked. An administrator unlocks them on the
+**License** page: no reinstall, no data migration. [Start a 14-day trial](https://console.reallysec.com) ·
+[Compare the editions](EDITIONS.md)
+
+**Our commitment:** we will never move a feature that is open source into Enterprise, and we will never cap users,
+devices, queries, alerts or model calls in the open source edition. [Full text](EDITIONS.md#open-source-commitment)
 
 <table>
   <tr>
@@ -124,7 +146,8 @@ opens an upgrade dialog. See the [editions page](https://reallysec.com/en/docs/p
 </p>
 
 - Inbound: only 443 from the operators' browsers. Outbound: the model endpoint, your Prometheus / Alertmanager,
-  the notification channels you configure, and `license.reallysec.com` (not needed with an offline license).
+  the notification channels you configure, and a daily check for new releases on GitHub (`RST_UPDATE_CHECK=0` turns
+  it off). Only an online-activated Enterprise license contacts `license.reallysec.com`.
   Grafana is only used to build links for the browser; the gateway never calls its API.
 - Labels are masked according to the masking level before they reach the model; the local-model level sends
   nothing out.
@@ -148,10 +171,19 @@ opens an upgrade dialog. See the [editions page](https://reallysec.com/en/docs/p
 - [Release notes](docs/RELEASE-NOTES.md)
 - [Third-party notices](THIRD-PARTY-NOTICES.md)
 
+## Support
+
+- **New versions and security fixes**: choose Watch › Custom on this repository and tick Releases and Security alerts.
+- **Questions and bugs**: open an [issue](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/issues).
+- **Security vulnerabilities**: do not open a public issue; follow the [security policy](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/security/policy).
+- **Contributing**: see the [contributing guide](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/blob/main/CONTRIBUTING.md).
+
 ## License
 
-RST AI Copilot for Prometheus is proprietary software delivered as compiled container images under the End User
-License Agreement (`docs/EULA.md`). "RST", "Reallysec" and the product mark are trademarks of Reallysec.
+The code in this repository is licensed under the [GNU AGPL-3.0](LICENSE) (AGPL-3.0-only). The Enterprise modules in the
+official bundle are not open source; they are covered by the [commercial license](LICENSE-COMMERCIAL.md), which also lets
+paying customers use the core without the AGPL's obligations. "RST", "Reallysec", "斯普朗克" and the product logos are
+[trademarks](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/blob/main/TRADEMARKS.md).
 
 ## Trademarks
 

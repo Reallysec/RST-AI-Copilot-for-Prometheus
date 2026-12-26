@@ -1,0 +1,1554 @@
+# 网络运维 NL → PromQL 评测集。
+# 每条 promql 列出一个或多个等价写法；评测时建议按「对同一 Prometheus 执行后结果集是否一致」判分，而不是字符串比较。
+# 设备名、标签取值与 lab（lab/README.md）一致，可以直接对 lab 的 Prometheus 跑。
+# lab_expect: empty 表示在 lab 里预期为空结果（lab 没有这类数据或数据时长不够），原因写在 lab_note。
+version: 2
+context:
+  # 评测运行时把这段作为环境说明交给模型（等价于台账提供的信息）。
+  label_conventions:
+    instance: 设备名（如 core-01），snmp 与 blackbox-icmp 两侧一致
+    site: "dc1=数据中心，campus-a=A 园区，campus-b=B 园区"
+    role: "设备角色：core=核心，aggregation=汇聚，access=接入，border=出口路由器，firewall=防火墙"
+    vendor: "huawei/h3c/cisco/ruijie/juniper/fortinet/sangfor/zte/maipu/arista/paloalto/hillstone/checkpoint/generic"
+    model: 设备型号，如 CE12804
+    ifAlias: "上行口 uplink-to-<对端>，下行口 downlink-to-<对端>，互联口 peer-link-to-<对端>"
+    job: "SNMP 采集为 snmp；ICMP 探测为 blackbox-icmp"
+  devices: [wan-01, core-01, core-02, fw-01 .. fw-10, agg-01 .. agg-06, acc-01 .. acc-10, oob-01]
+  recording_rules: [network:device_cpu_usage:max_percent, network:device_memory_usage:max_percent, network:device_temperature:celsius, network:device_temperature:max_celsius, network:firewall_sessions:current, network:firewall_session_capacity:max, network:transceiver_rx_power:dbm, network:transceiver_rx_power_low_warn:dbm]
+
+items:
+  # ── 带宽 / 利用率 ─────────────────────────────────────────────────
+  - id: bw-001
+    lang: zh
+    category: bandwidth
+    difficulty: easy
+    question: "核心交换机 core-01 所有接口的入向带宽是多少？"
+    promql: ['rate(ifHCInOctets{instance="core-01"}[5m]) * 8']
+  - id: bw-002
+    lang: zh
+    category: bandwidth
+    difficulty: easy
+    question: "core-01 的 100GE1/0/1 出向流量（bps）"
+    promql: ['rate(ifHCOutOctets{instance="core-01", ifName="100GE1/0/1"}[5m]) * 8']
+  - id: bw-003
+    lang: zh
+    category: bandwidth
+    difficulty: medium
+    question: "核心交换机上行口入向带宽利用率"
+    promql:
+      - 'rate(ifHCInOctets{role="core", ifAlias=~"(?i)uplink.*"}[5m]) * 8 / (ifHighSpeed{role="core", ifAlias=~"(?i)uplink.*"} * 1e6)'
+      - 'rate(ifHCInOctets{role="core", ifAlias=~"(?i)uplink.*"}[5m]) * 8 / (ifHighSpeed * 1e6 > 0)'
+  - id: bw-004
+    lang: zh
+    category: bandwidth
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 利用率常态 < 40%；打开 saturation 场景数小时后才会超过 80%
+    question: "入向利用率超过 80% 的接口有哪些"
+    promql:
+      - 'rate(ifHCInOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0) > 0.8'
+      - 'rate(ifHCInOctets[5m]) * 8 / (ifHighSpeed * 1e6) > 0.8'
+  - id: bw-005
+    lang: zh
+    category: bandwidth
+    difficulty: easy
+    question: "出口路由器 wan-01 下联防火墙的链路出向跑了多少流量？"
+    promql: ['rate(ifHCOutOctets{instance="wan-01", ifAlias=~"downlink-to-fw.*"}[5m]) * 8']
+  - id: bw-006
+    lang: en
+    category: bandwidth
+    difficulty: easy
+    question: "What is the inbound traffic in Mbps on core-01 100GE1/0/8?"
+    promql: ['rate(ifHCInOctets{instance="core-01", ifName="100GE1/0/8"}[5m]) * 8 / 1e6']
+  - id: bw-007
+    lang: zh
+    category: bandwidth
+    difficulty: medium
+    question: "dc1 机房所有设备接口入向流量总和"
+    promql: ['sum(rate(ifHCInOctets{site="dc1"}[5m])) * 8', 'sum(rate(ifHCInOctets{site="dc1"}[5m]) * 8)']
+  - id: bw-008
+    lang: zh
+    category: bandwidth
+    difficulty: medium
+    question: "过去 24 小时 wan-01 的 xe-0/0/1 入向总共传了多少 GB"
+    promql: ['increase(ifHCInOctets{instance="wan-01", ifName="xe-0/0/1"}[24h]) / 1e9']
+  - id: bw-009
+    lang: zh
+    category: bandwidth
+    difficulty: hard
+    question: "core-01 各接口过去 1 小时入向带宽的 95 分位"
+    promql: ['quantile_over_time(0.95, (rate(ifHCInOctets{instance="core-01"}[5m]) * 8)[1h:1m])']
+  - id: bw-010
+    lang: en
+    category: bandwidth
+    difficulty: medium
+    question: "Show outbound utilization of all uplink interfaces on aggregation switches"
+    promql:
+      - 'rate(ifHCOutOctets{role="aggregation", ifAlias=~"(?i)uplink.*"}[5m]) * 8 / (ifHighSpeed{role="aggregation", ifAlias=~"(?i)uplink.*"} * 1e6)'
+      - 'rate(ifHCOutOctets{role="aggregation", ifAlias=~"(?i)uplink.*"}[5m]) * 8 / (ifHighSpeed * 1e6 > 0)'
+  - id: bw-011
+    lang: zh
+    category: bandwidth
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 10G 接口利用率常态 < 50%
+    question: "哪些 10G 接口出向利用率超过 50%"
+    promql:
+      - 'rate(ifHCOutOctets[5m]) * 8 / (ifHighSpeed * 1e6) > 0.5 and on(instance, ifIndex) ifHighSpeed == 10000'
+      - 'rate(ifHCOutOctets[5m]) * 8 / (ifHighSpeed == 10000) / 1e6 > 0.5'
+  - id: bw-012
+    lang: zh
+    category: bandwidth
+    difficulty: easy
+    question: "core-01 各接口的速率是多少"
+    promql: ['ifHighSpeed{instance="core-01"}']
+  - id: bw-013
+    lang: en
+    category: bandwidth
+    difficulty: easy
+    question: "Total bandwidth in bps leaving wan-01"
+    promql: ['sum(rate(ifHCOutOctets{instance="wan-01"}[5m])) * 8']
+  - id: bw-014
+    lang: zh
+    category: bandwidth
+    difficulty: hard
+    question: "每台核心交换机上行口的平均入向利用率"
+    promql: ['avg by (instance) (rate(ifHCInOctets{role="core", ifAlias=~"(?i)uplink.*"}[5m]) * 8 / (ifHighSpeed{role="core", ifAlias=~"(?i)uplink.*"} * 1e6 > 0))']
+  - id: bw-015
+    lang: zh
+    category: bandwidth
+    difficulty: easy
+    question: "所有聚合口（Eth-Trunk）的入向带宽"
+    lab_expect: empty
+    lab_note: lab 拓扑没有聚合口
+    promql: ['rate(ifHCInOctets{ifName=~"Eth-Trunk.*"}[5m]) * 8']
+  - id: bw-016
+    lang: en
+    category: bandwidth
+    difficulty: medium
+    question: "Which interfaces carry more than 1 Gbps inbound right now?"
+    promql: ['rate(ifHCInOctets[5m]) * 8 > 1e9']
+  - id: bw-017
+    lang: zh
+    category: bandwidth
+    difficulty: medium
+    question: "用 1 分钟粒度看 core-01 100GE1/0/1 的入向带宽"
+    promql: ['rate(ifHCInOctets{instance="core-01", ifName="100GE1/0/1"}[1m]) * 8', 'irate(ifHCInOctets{instance="core-01", ifName="100GE1/0/1"}[2m]) * 8']
+  - id: bw-018
+    lang: zh
+    category: bandwidth
+    difficulty: easy
+    question: "防火墙 fw-01 所有接口进出总流量"
+    promql: ['sum(rate(ifHCInOctets{instance="fw-01"}[5m]) + rate(ifHCOutOctets{instance="fw-01"}[5m])) * 8', '(sum(rate(ifHCInOctets{instance="fw-01"}[5m])) + sum(rate(ifHCOutOctets{instance="fw-01"}[5m]))) * 8']
+  - id: bw-019
+    lang: en
+    category: bandwidth
+    difficulty: hard
+    question: "Average inbound utilization of uplinks over the last 24 hours, per device"
+    promql: ['avg by (instance) (avg_over_time((rate(ifHCInOctets{ifAlias=~"(?i)uplink.*"}[5m]) * 8 / (ifHighSpeed{ifAlias=~"(?i)uplink.*"} * 1e6 > 0))[24h:5m]))']
+  - id: bw-020
+    lang: zh
+    category: bandwidth
+    difficulty: medium
+    question: "包转发速率（pps）超过 10 万的接口"
+    promql: ['(rate(ifHCInUcastPkts[5m]) + rate(ifHCInMulticastPkts[5m]) + rate(ifHCInBroadcastPkts[5m])) > 100000']
+  - id: bw-021
+    lang: en
+    category: bandwidth
+    difficulty: easy
+    question: "Inbound bandwidth of every interface that connects to the border router wan-01"
+    promql: ['rate(ifHCInOctets{ifAlias=~".*-to-wan-01"}[5m]) * 8']
+  - id: bw-022
+    lang: zh
+    category: bandwidth
+    difficulty: medium
+    question: "core-02 出向利用率最高的接口是哪个"
+    promql: ['topk(1, rate(ifHCOutOctets{instance="core-02"}[5m]) * 8 / (ifHighSpeed{instance="core-02"} * 1e6 > 0))']
+
+  # ── 错包 / 丢包 ───────────────────────────────────────────────────
+  - id: ed-001
+    lang: zh
+    category: errors_discards
+    difficulty: easy
+    question: "哪些接口正在出现入向错包"
+    promql: ['rate(ifInErrors[5m]) > 0']
+  - id: ed-002
+    lang: zh
+    category: errors_discards
+    difficulty: medium
+    question: "core-01 100GE1/0/1 的入向错包率"
+    promql:
+      - 'rate(ifInErrors{instance="core-01", ifName="100GE1/0/1"}[5m]) / (rate(ifHCInUcastPkts{instance="core-01", ifName="100GE1/0/1"}[5m]) + rate(ifHCInMulticastPkts{instance="core-01", ifName="100GE1/0/1"}[5m]) + rate(ifHCInBroadcastPkts{instance="core-01", ifName="100GE1/0/1"}[5m]))'
+      - 'rate(ifInErrors{instance="core-01", ifName="100GE1/0/1"}[5m]) / (rate(ifHCInUcastPkts{instance="core-01", ifName="100GE1/0/1"}[5m]) + rate(ifHCInMulticastPkts{instance="core-01", ifName="100GE1/0/1"}[5m]) + rate(ifHCInBroadcastPkts{instance="core-01", ifName="100GE1/0/1"}[5m]) + rate(ifInErrors{instance="core-01", ifName="100GE1/0/1"}[5m]))'
+  - id: ed-003
+    lang: zh
+    category: errors_discards
+    difficulty: easy
+    question: "过去 1 小时 core-01 各接口的错包数"
+    promql: ['increase(ifInErrors{instance="core-01"}[1h])']
+  - id: ed-004
+    lang: en
+    category: errors_discards
+    difficulty: easy
+    question: "Show outbound discards per second on all interfaces of agg-01"
+    promql: ['rate(ifOutDiscards{instance="agg-01"}[5m])']
+  - id: ed-005
+    lang: zh
+    category: errors_discards
+    difficulty: medium
+    lab_expect: empty
+    lab_note: errors 场景下 agg-03 出向丢包约 0.8%，低于 1% 阈值
+    question: "出向丢包率超过 1% 的接口"
+    promql: ['rate(ifOutDiscards[5m]) / (rate(ifHCOutUcastPkts[5m]) + rate(ifHCOutMulticastPkts[5m]) + rate(ifHCOutBroadcastPkts[5m])) > 0.01']
+  - id: ed-006
+    lang: zh
+    category: errors_discards
+    difficulty: medium
+    question: "过去 24 小时错包总数最多的设备"
+    promql: ['topk(1, sum by (instance) (increase(ifInErrors[24h])))', 'topk(1, sum by (instance) (increase(ifInErrors[1d])))']
+  - id: ed-007
+    lang: en
+    category: errors_discards
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 错包口利用率不到 70%
+    question: "Interfaces with inbound errors and inbound utilization above 70%"
+    promql: ['rate(ifInErrors[5m]) > 0 and rate(ifHCInOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0) > 0.7']
+  - id: ed-008
+    lang: zh
+    category: errors_discards
+    difficulty: hard
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 errors 后有结果
+    question: "出向有丢包但利用率不到 50% 的接口（疑似微突发）"
+    promql: ['rate(ifOutDiscards[5m]) > 0 and rate(ifHCOutOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0) < 0.5']
+  - id: ed-009
+    lang: zh
+    category: errors_discards
+    difficulty: easy
+    question: "fw-01 的入向丢弃包速率"
+    promql: ['rate(ifInDiscards{instance="fw-01"}[5m])']
+  - id: ed-010
+    lang: en
+    category: errors_discards
+    difficulty: medium
+    question: "Total error rate (in plus out) across all interfaces in the campus-a site"
+    promql: ['sum(rate(ifInErrors{site="campus-a"}[5m]) + rate(ifOutErrors{site="campus-a"}[5m]))', 'sum(rate(ifInErrors{site="campus-a"}[5m])) + sum(rate(ifOutErrors{site="campus-a"}[5m]))']
+  - id: ed-011
+    lang: zh
+    category: errors_discards
+    difficulty: medium
+    question: "最近 30 分钟错包还在增长的上行口"
+    promql: ['increase(ifInErrors{ifAlias=~"(?i)uplink.*"}[30m]) > 0']
+  - id: ed-012
+    lang: zh
+    category: errors_discards
+    difficulty: easy
+    lab_expect: empty
+    lab_note: lab 不模拟出向错包
+    question: "出向错包不为 0 的接口"
+    promql: ['rate(ifOutErrors[5m]) > 0']
+  - id: ed-013
+    lang: en
+    category: errors_discards
+    difficulty: hard
+    question: "Inbound error ratio per device, aggregated over all its interfaces"
+    promql: ['sum by (instance) (rate(ifInErrors[5m])) / sum by (instance) (rate(ifHCInUcastPkts[5m]) + rate(ifHCInMulticastPkts[5m]) + rate(ifHCInBroadcastPkts[5m]))']
+  - id: ed-014
+    lang: zh
+    category: errors_discards
+    difficulty: medium
+    question: "入向广播包超过 1000 pps 的接口（疑似环路）"
+    promql: ['rate(ifHCInBroadcastPkts[5m]) > 1000']
+  - id: ed-015
+    lang: zh
+    category: errors_discards
+    difficulty: hard
+    question: "MTU 不是 1500 且有入向错包的接口"
+    promql: ['ifMtu != 1500 and on(instance, ifIndex) rate(ifInErrors[5m]) > 0']
+  - id: ed-016
+    lang: en
+    category: errors_discards
+    difficulty: easy
+    question: "How many inbound discards did wan-01 xe-0/0/1 have in the last hour?"
+    promql: ['increase(ifInDiscards{instance="wan-01", ifName="xe-0/0/1"}[1h])']
+
+  # ── 接口状态 / 抖动 / 邻居 ─────────────────────────────────────────
+  - id: is-001
+    lang: zh
+    category: interface_status
+    difficulty: easy
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 link_down 后有结果
+    question: "现在有哪些接口是 down 的（排除手工 shutdown 的）"
+    promql:
+      - 'ifOperStatus == 2 and on(instance, ifIndex) ifAdminStatus == 1'
+      - '(ifOperStatus == 2 or ifOperStatus == 7) and on(instance, ifIndex) ifAdminStatus == 1'
+  - id: is-002
+    lang: zh
+    category: interface_status
+    difficulty: easy
+    question: "core-01 的 100GE1/0/1 现在是什么状态"
+    promql: ['ifOperStatus{instance="core-01", ifName="100GE1/0/1"}']
+  - id: is-003
+    lang: zh
+    category: interface_status
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 flap 后有结果
+    question: "过去 10 分钟状态变化超过 2 次的接口"
+    promql: ['changes(ifOperStatus[10m]) > 2']
+  - id: is-004
+    lang: en
+    category: interface_status
+    difficulty: easy
+    question: "List interfaces that are administratively shut down"
+    promql: ['ifAdminStatus == 2']
+  - id: is-005
+    lang: zh
+    category: interface_status
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 link_down 后有结果
+    question: "每台设备 down 的接口数量（管理 up）"
+    promql: ['count by (instance) (ifOperStatus == 2 and on(instance, ifIndex) ifAdminStatus == 1)', 'count by (instance) ((ifOperStatus == 2 or ifOperStatus == 7) and on(instance, ifIndex) ifAdminStatus == 1)']
+  - id: is-006
+    lang: zh
+    category: interface_status
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 link_down 后有结果
+    question: "有没有上行口 down 了"
+    promql: ['ifOperStatus{ifAlias=~"(?i)uplink.*"} == 2', 'ifOperStatus{ifAlias=~"(?i)uplink.*"} != 1']
+  - id: is-007
+    lang: en
+    category: interface_status
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 flap 后有结果
+    question: "Which interfaces flapped more than 5 times in the last hour?"
+    promql: ['changes(ifOperStatus[1h]) > 5']
+  - id: is-008
+    lang: zh
+    category: interface_status
+    difficulty: easy
+    question: "core-01 有多少个接口是 up 的"
+    promql: ['count(ifOperStatus{instance="core-01"} == 1)']
+  - id: is-009
+    lang: zh
+    category: interface_status
+    difficulty: medium
+    question: "没有配置描述的 up 接口"
+    promql: ['ifOperStatus{ifAlias=""} == 1']
+  - id: is-010
+    lang: zh
+    category: interface_status
+    difficulty: hard
+    question: "core-01 各接口最近一次状态变化距今多少分钟"
+    promql: ['(sysUpTime{instance="core-01"} - on(instance) group_right ifLastChange{instance="core-01"}) / 100 / 60']
+  - id: is-011
+    lang: en
+    category: interface_status
+    difficulty: easy
+    question: "Show the operational status of all interfaces on fw-01"
+    promql: ['ifOperStatus{instance="fw-01"}']
+  - id: is-012
+    lang: zh
+    category: interface_status
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 不模拟 lowerLayerDown
+    question: "状态为 lowerLayerDown 的接口"
+    promql: ['ifOperStatus == 7']
+  - id: is-013
+    lang: en
+    category: interface_status
+    difficulty: medium
+    question: "Count of up interfaces per site"
+    promql: ['count by (site) (ifOperStatus == 1)']
+  - id: is-014
+    lang: zh
+    category: interface_status
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 接入口都是 1G/10G，没有 100M 协商口
+    question: "接入交换机上速率只有 100M 的 up 接口（可能协商异常）"
+    promql: ['ifHighSpeed{role="access"} == 100 and on(instance, ifIndex) ifOperStatus == 1']
+  - id: is-015
+    lang: en
+    category: interface_status
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 link_down 后有结果
+    question: "Interfaces that are down now but were up 15 minutes ago"
+    promql: ['ifOperStatus == 2 and ifOperStatus offset 15m == 1']
+  - id: is-016
+    lang: zh
+    category: interface_status
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 拓扑没有聚合口
+    question: "down 掉的聚合口"
+    promql: ['ifOperStatus{ifName=~"(?i)(eth-trunk|port-channel|bridge-aggregation).*"} == 2 or ifOperStatus{ifName=~"(?i)(eth-trunk|port-channel|bridge-aggregation).*"} == 7']
+  - id: is-017
+    lang: zh
+    category: interface_status
+    difficulty: medium
+    vendors: [generic]
+    question: "core-01 的 LLDP 邻居有哪些"
+    promql: ['lldpRemSysName{instance="core-01"}']
+  - id: is-018
+    lang: en
+    category: interface_status
+    difficulty: easy
+    question: "How many LLDP neighbors does each device have?"
+    promql: ['count by (instance) (lldpRemSysName)']
+  - id: is-019
+    lang: zh
+    category: interface_status
+    difficulty: hard
+    question: "agg-01 的 HGE1/0/2 口对端是哪台设备（LLDP）"
+    promql:
+      - 'lldpRemSysName{instance="agg-01"} and on(instance, lldpRemLocalPortNum) label_replace(ifOperStatus{instance="agg-01", ifName="HGE1/0/2"}, "lldpRemLocalPortNum", "$1", "ifIndex", "(.*)")'
+      - 'lldpRemSysName{instance="agg-01"} * on(instance, lldpRemLocalPortNum) group_left(lldpLocPortId) label_replace(lldpLocPortId{instance="agg-01", lldpLocPortId="HGE1/0/2"}, "lldpRemLocalPortNum", "$1", "lldpLocPortNum", "(.*)")'
+
+  # ── 设备资源（多厂商）────────────────────────────────────────────────
+  - id: dr-001
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    question: "所有设备的 CPU 利用率"
+    promql: ['network:device_cpu_usage:max_percent']
+  - id: dr-002
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    vendors: [huawei]
+    question: "华为交换机的 CPU 利用率"
+    promql: ['max by (instance) (hwEntityCpuUsage{role!="firewall"})', 'network:device_cpu_usage:max_percent{vendor="huawei", role!="firewall"}']
+  - id: dr-003
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    vendors: [h3c]
+    question: "H3C 设备内存使用率"
+    promql: ['max by (instance) (hh3cEntityExtMemUsage)', 'network:device_memory_usage:max_percent{vendor="h3c"}']
+  - id: dr-004
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab Cisco CPU 常态 < 30%
+    vendors: [cisco]
+    question: "Cisco 设备 5 分钟 CPU 超过 70% 的"
+    promql: ['cpmCPUTotal5minRev > 70']
+  - id: dr-005
+    lang: en
+    category: device_resource
+    difficulty: medium
+    vendors: [cisco]
+    question: "Processor memory pool usage percent on Cisco devices"
+    promql: ['100 * ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} / (ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} + ciscoMemoryPoolFree{ciscoMemoryPoolType="1"})']
+  - id: dr-006
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    question: "各设备的最高温度"
+    promql: ['network:device_temperature:max_celsius']
+  - id: dr-007
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 temp_high 后有结果
+    vendors: [huawei]
+    question: "华为设备上温度距离阈值不到 5 度的单板"
+    promql: ['hwEntityTemperature >= ((hwEntityTemperatureThreshold > 0) - 5)']
+  - id: dr-008
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    vendors: [juniper]
+    question: "Juniper 路由引擎的 CPU"
+    promql: ['jnxOperatingCPU{jnxOperatingDescr=~"(?i)routing engine.*"}']
+  - id: dr-009
+    lang: en
+    category: device_resource
+    difficulty: easy
+    vendors: [juniper]
+    question: "Memory usage of Juniper routing engines"
+    promql: ['jnxOperatingBuffer{jnxOperatingDescr=~"(?i)routing engine.*"}']
+  - id: dr-010
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    vendors: [ruijie]
+    question: "锐捷交换机的 CPU 利用率"
+    promql: ['ruijieCPUUtilization5Min', 'network:device_cpu_usage:max_percent{vendor="ruijie"}']
+  - id: dr-011
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 锐捷温度常态 40~50°C
+    vendors: [ruijie]
+    question: "温度超过 60 度的锐捷设备"
+    promql: ['ruijieSystemTemperatureCurrent > 60']
+  - id: dr-012
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    vendors: [fortinet]
+    question: "所有 FortiGate 的 CPU 和内存利用率"
+    promql: ['{__name__=~"fgSysCpuUsage|fgSysMemUsage"}']
+  - id: dr-013
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab FortiGate 内存常态 < 70%
+    vendors: [fortinet]
+    question: "内存超过 80%、快进入 conserve mode 的飞塔防火墙"
+    promql: ['fgSysMemUsage > 80']
+  - id: dr-014
+    lang: en
+    category: device_resource
+    difficulty: medium
+    vendors: [paloalto]
+    question: "CPU of Palo Alto firewalls, management and data plane"
+    promql: ['hrProcessorLoad{vendor="paloalto"}']
+  - id: dr-015
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    vendors: [arista]
+    question: "Arista 交换机内存使用率"
+    promql: ['hrStorageUsed{vendor="arista", hrStorageDescr=~"(?i).*(physical memory|ram).*"} / hrStorageSize{vendor="arista", hrStorageDescr=~"(?i).*(physical memory|ram).*"}']
+  - id: dr-016
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    vendors: [checkpoint]
+    question: "Check Point 网关内存使用率"
+    promql: ['memActiveReal64 / memTotalReal64']
+  - id: dr-017
+    lang: en
+    category: device_resource
+    difficulty: easy
+    vendors: [checkpoint]
+    question: "CPU usage of Check Point gateways"
+    promql: ['procUsage']
+  - id: dr-018
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    vendors: [zte]
+    question: "中兴设备 CPU 最高的 3 台"
+    promql: ['topk(3, max by (instance) (zxr10SystemCpuUtility5m))', 'topk(3, network:device_cpu_usage:max_percent{vendor="zte"})']
+  - id: dr-019
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    vendors: [maipu]
+    question: "迈普路由器的内存使用率"
+    promql: ['mpMemUsage', 'network:device_memory_usage:max_percent{vendor="maipu"}']
+  - id: dr-020
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    vendors: [hillstone]
+    question: "山石防火墙 CPU 利用率"
+    promql: ['hillstoneSysCpuUtil', 'network:device_cpu_usage:max_percent{vendor="hillstone"}']
+  - id: dr-021
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    vendors: [sangfor]
+    question: "深信服防火墙 CPU 最高的 5 台"
+    promql:
+      - 'topk(5, sfSysCpuUsage)'
+      - 'topk(5, network:device_cpu_usage:max_percent{vendor="sangfor"})'
+      - 'topk(5, avg by (instance) (hrProcessorLoad{vendor="sangfor"}))'
+  - id: dr-022
+    lang: en
+    category: device_resource
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 设备运行时长都在 10 天以上
+    question: "Which devices have been up for less than one day?"
+    promql: ['sysUpTime / 100 < 86400']
+  - id: dr-023
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    vendors: [generic]
+    question: "只支持 HOST-RESOURCES 的设备，每台平均 CPU"
+    promql: ['avg by (instance) (hrProcessorLoad)']
+  - id: dr-024
+    lang: en
+    category: device_resource
+    difficulty: hard
+    vendors: [generic]
+    question: "Hottest temperature sensor on each device according to ENTITY-SENSOR-MIB"
+    promql: ['max by (instance) ((entPhySensorValue / 10 ^ entPhySensorPrecision) and on(instance, entPhysicalIndex) entPhySensorType == 8)']
+  - id: dr-025
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    vendors: [juniper]
+    question: "SRX 数据面 SPU 的 CPU 利用率"
+    promql: ['jnxJsSPUMonitoringCPUUsage']
+  - id: dr-026
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    vendors: [h3c]
+    question: "H3C 设备上温度最高的单板（排除无效读数）"
+    promql: ['topk(1, hh3cEntityExtTemperature > 0 < 200)']
+  - id: dr-027
+    lang: en
+    category: device_resource
+    difficulty: easy
+    lab_expect: empty
+    lab_note: lab 设备内存常态 < 70%
+    question: "Devices with memory usage above 85%"
+    promql: ['network:device_memory_usage:max_percent > 85']
+  - id: dr-028
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [cisco]
+    question: "Cisco 设备上温度状态异常的传感器"
+    promql: ['ciscoEnvMonTemperatureState > 1 < 5']
+  - id: dr-029
+    lang: zh
+    category: device_resource
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 设备运行时长都在 10 天以上
+    question: "过去 1 小时内重启过的设备"
+    promql: ['sysUpTime / 100 < 3600', 'resets(sysUpTime[1h]) > 0']
+  - id: dr-030
+    lang: zh
+    category: device_resource
+    difficulty: easy
+    vendors: [zte]
+    question: "中兴交换机温度"
+    promql: ['zxr10SystemTemperature', 'network:device_temperature:max_celsius{vendor="zte"}']
+  - id: dr-031
+    lang: en
+    category: device_resource
+    difficulty: easy
+    vendors: [maipu]
+    question: "CPU usage of Maipu routers"
+    promql: ['mpCpuUsage5Min', 'network:device_cpu_usage:max_percent{vendor="maipu"}']
+  - id: dr-032
+    lang: en
+    category: device_resource
+    difficulty: hard
+    vendors: [arista]
+    question: "Hottest temperature sensor on each Arista switch"
+    promql:
+      - 'max by (instance) ((entPhySensorValue{vendor="arista"} / 10 ^ entPhySensorPrecision) and on(instance, entPhysicalIndex) entPhySensorType == 8)'
+      - 'network:device_temperature:max_celsius{vendor="arista"}'
+
+  # ── 硬件：风扇 / 电源 ──────────────────────────────────────────────
+  - id: hw-001
+    lang: zh
+    category: hardware
+    difficulty: easy
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [huawei]
+    question: "有没有风扇故障的华为设备"
+    promql: ['hwEntityFanState == 2']
+  - id: hw-002
+    lang: zh
+    category: hardware
+    difficulty: easy
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [h3c]
+    question: "H3C 设备的电源故障"
+    promql: ['hh3cEntityExtErrorStatus == 51 or hh3cEntityExtErrorStatus == 61', 'hh3cDevMPowerStatus == 2']
+  - id: hw-003
+    lang: en
+    category: hardware
+    difficulty: easy
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 hw_fault 后有结果
+    vendors: [cisco]
+    question: "Faulty fans on Cisco devices"
+    promql: ['(ciscoEnvMonFanState > 1 < 5) or ciscoEnvMonFanState == 6', '(ciscoEnvMonFanState > 1 and ciscoEnvMonFanState < 5) or ciscoEnvMonFanState == 6']
+  - id: hw-004
+    lang: zh
+    category: hardware
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [juniper]
+    question: "Juniper 设备上故障的电源模块"
+    promql: ['jnxOperatingState{jnxOperatingContentsIndex="2"} == 6']
+  - id: hw-005
+    lang: zh
+    category: hardware
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [fortinet]
+    question: "飞塔防火墙上有告警的硬件传感器"
+    promql: ['fgHwSensorEntAlarmStatus == 1']
+  - id: hw-006
+    lang: en
+    category: hardware
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 hw_fault 后有结果
+    vendors: [huawei]
+    question: "Huawei power supplies that are not supplying power"
+    promql: ['hwEntityPwrState == 2']
+  - id: hw-007
+    lang: zh
+    category: hardware
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [ruijie]
+    question: "锐捷设备电源异常"
+    promql: ['ruijieSystemPowerStatus == 2 or ruijieSystemPowerStatus == 5']
+  - id: hw-008
+    lang: zh
+    category: hardware
+    difficulty: hard
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [generic]
+    question: "用通用 ENTITY-SENSOR-MIB 找出故障的风扇传感器"
+    promql: ['entPhySensorOperStatus == 3 and on(instance, entPhysicalIndex) entPhySensorType == 10']
+  - id: hw-009
+    lang: zh
+    category: hardware
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 hw_fault（需要加载规则包） 后有结果
+    question: "当前正在告警的风扇和电源故障"
+    promql: ['ALERTS{alertname=~"NetworkDeviceFanFailure|NetworkDevicePowerSupplyFailure", alertstate="firing"}']
+  - id: hw-010
+    lang: en
+    category: hardware
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [h3c]
+    question: "H3C entities in any abnormal state"
+    promql: ['hh3cEntityExtErrorStatus == 3 or hh3cEntityExtErrorStatus > 4']
+  - id: hw-011
+    lang: zh
+    category: hardware
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [huawei]
+    question: "转速持续 30 分钟高于 90% 的华为风扇"
+    promql: ['min_over_time(hwEntityFanSpeed[30m]) > 90']
+  - id: hw-012
+    lang: zh
+    category: hardware
+    difficulty: medium
+    vendors: [sangfor]
+    question: "深信服防火墙有没有风扇故障"
+    promql: ['entPhySensorOperStatus{vendor="sangfor"} == 3 and on(instance, entPhysicalIndex) entPhySensorType == 10']
+    lab_expect: empty
+    lab_note: 深信服没有私有风扇 OID，走 ENTITY-SENSOR 兜底（决策 D7）；lab 没有深信服风扇故障场景
+  - id: hw-013
+    lang: en
+    category: hardware
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 没有对应故障场景，阈值/故障条件不成立（hw_fault 场景只覆盖 core-01 电源和 acc-01 风扇）
+    vendors: [fortinet]
+    question: "FortiGate fan sensors currently in alarm"
+    promql: ['fgHwSensorEntAlarmStatus{fgHwSensorEntName=~"(?i).*fan.*"} == 1']
+
+  # ── 可达性 / 时延 ─────────────────────────────────────────────────
+  - id: rl-001
+    lang: zh
+    category: reachability_latency
+    difficulty: easy
+    lab_expect: empty
+    lab_note: lab 没有设备不可达场景
+    question: "现在 ping 不通的设备"
+    promql: ['probe_success{job="blackbox-icmp"} == 0']
+  - id: rl-002
+    lang: zh
+    category: reachability_latency
+    difficulty: easy
+    question: "core-01 的 ping 时延"
+    promql: ['probe_icmp_duration_seconds{instance="core-01", phase="rtt"}']
+  - id: rl-003
+    lang: zh
+    category: reachability_latency
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 没有设备不可达场景
+    question: "过去 10 分钟探测失败比例超过 20% 的设备"
+    promql: ['1 - avg_over_time(probe_success{job="blackbox-icmp"}[10m]) > 0.2', 'avg_over_time(probe_success{job="blackbox-icmp"}[10m]) < 0.8']
+  - id: rl-004
+    lang: en
+    category: reachability_latency
+    difficulty: easy
+    lab_expect: empty
+    lab_note: lab 没有设备不可达场景
+    question: "Which devices are unreachable by ICMP?"
+    promql: ['probe_success{job="blackbox-icmp"} == 0']
+  - id: rl-005
+    lang: zh
+    category: reachability_latency
+    difficulty: medium
+    question: "过去 7 天各设备的可用率"
+    promql: ['avg_over_time(probe_success{job="blackbox-icmp"}[7d])']
+  - id: rl-006
+    lang: zh
+    category: reachability_latency
+    difficulty: medium
+    question: "campus-a 园区设备的平均 RTT（毫秒）"
+    promql: ['avg(probe_icmp_duration_seconds{site="campus-a", phase="rtt"}) * 1000']
+  - id: rl-007
+    lang: en
+    category: reachability_latency
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 时延 < 1ms
+    question: "Targets whose average RTT over the last hour exceeded 50 ms"
+    promql: ['avg_over_time(probe_icmp_duration_seconds{phase="rtt"}[1h]) > 0.05']
+  - id: rl-008
+    lang: zh
+    category: reachability_latency
+    difficulty: hard
+    question: "时延抖动最大的 5 个目标（过去 1 小时 RTT 标准差）"
+    promql: ['topk(5, stddev_over_time(probe_icmp_duration_seconds{phase="rtt"}[1h]))']
+  - id: rl-009
+    lang: en
+    category: reachability_latency
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 回包 TTL 恒定
+    question: "Which targets had a reply TTL change in the last hour, suggesting a path change?"
+    promql: ['changes(probe_icmp_reply_hop_limit[1h]) > 0']
+  - id: rl-010
+    lang: zh
+    category: reachability_latency
+    difficulty: easy
+    question: "每个探测目标单次探测的总耗时"
+    promql: ['probe_duration_seconds']
+  - id: rl-011
+    lang: zh
+    category: reachability_latency
+    difficulty: medium
+    question: "各机房设备的可达率"
+    promql: ['avg by (site) (probe_success{job="blackbox-icmp"})']
+  - id: rl-012
+    lang: en
+    category: reachability_latency
+    difficulty: hard
+    question: "Reachability percentage of firewalls over the last 30 days"
+    promql: ['100 * avg_over_time(probe_success{job="blackbox-icmp", role="firewall"}[30d])']
+  - id: rl-013
+    lang: zh
+    category: reachability_latency
+    difficulty: medium
+    question: "过去一小时内有过 ping 失败的设备"
+    promql: ['min_over_time(probe_success{job="blackbox-icmp"}[1h]) == 0']
+  - id: rl-014
+    lang: zh
+    category: reachability_latency
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 时延 < 1ms
+    question: "RTT 超过 100 毫秒的出口路由器"
+    promql: ['probe_icmp_duration_seconds{role="border", phase="rtt"} > 0.1']
+
+  # ── TOP-N ────────────────────────────────────────────────────────
+  - id: tn-001
+    lang: zh
+    category: topn
+    difficulty: easy
+    question: "过去 1 小时错包最多的 10 个接口"
+    promql: ['topk(10, increase(ifInErrors[1h]))']
+  - id: tn-002
+    lang: zh
+    category: topn
+    difficulty: easy
+    question: "入向带宽最高的 10 个接口"
+    promql: ['topk(10, rate(ifHCInOctets[5m]) * 8)', 'topk(10, rate(ifHCInOctets[5m]))']
+  - id: tn-003
+    lang: en
+    category: topn
+    difficulty: easy
+    question: "Top 5 interfaces by outbound utilization"
+    promql: ['topk(5, rate(ifHCOutOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0))']
+  - id: tn-004
+    lang: zh
+    category: topn
+    difficulty: medium
+    question: "CPU 最高的 10 台设备"
+    promql: ['topk(10, network:device_cpu_usage:max_percent)']
+  - id: tn-005
+    lang: zh
+    category: topn
+    difficulty: medium
+    question: "过去 24 小时出向丢包最多的 10 个接口"
+    promql: ['topk(10, increase(ifOutDiscards[24h]))']
+  - id: tn-006
+    lang: en
+    category: topn
+    difficulty: medium
+    question: "Top 3 sites by total inbound traffic"
+    promql: ['topk(3, sum by (site) (rate(ifHCInOctets[5m]) * 8))', 'topk(3, sum by (site) (rate(ifHCInOctets[5m])))']
+  - id: tn-007
+    lang: zh
+    category: topn
+    difficulty: medium
+    question: "会话数最多的 5 台防火墙"
+    promql: ['topk(5, network:firewall_sessions:current)']
+  - id: tn-008
+    lang: zh
+    category: topn
+    difficulty: easy
+    question: "温度最高的 5 台设备"
+    promql: ['topk(5, network:device_temperature:max_celsius)']
+  - id: tn-009
+    lang: en
+    category: topn
+    difficulty: medium
+    question: "Bottom 5 devices by availability over the last day"
+    promql: ['bottomk(5, avg_over_time(probe_success{job="blackbox-icmp"}[1d]))']
+  - id: tn-010
+    lang: zh
+    category: topn
+    difficulty: medium
+    question: "SNMP 采集最慢的 10 台设备"
+    promql: ['topk(10, snmp_scrape_duration_seconds)']
+  - id: tn-011
+    lang: zh
+    category: topn
+    difficulty: hard
+    question: "每台核心交换机上入向流量最大的接口"
+    promql: ['topk by (instance) (1, rate(ifHCInOctets{role="core"}[5m]) * 8)']
+  - id: tn-012
+    lang: en
+    category: topn
+    difficulty: hard
+    question: "Top 10 interfaces by peak inbound bandwidth in the last 24 hours"
+    promql: ['topk(10, max_over_time((rate(ifHCInOctets[5m]) * 8)[24h:5m]))']
+  - id: tn-013
+    lang: zh
+    category: topn
+    difficulty: hard
+    question: "过去 24 小时抖动次数最多的 5 个接口"
+    promql: ['topk(5, changes(ifOperStatus[24h]))']
+  - id: tn-014
+    lang: zh
+    category: topn
+    difficulty: medium
+    question: "内存使用率最低的 5 台设备"
+    promql: ['bottomk(5, network:device_memory_usage:max_percent)']
+  - id: tn-015
+    lang: en
+    category: topn
+    difficulty: medium
+    vendors: [sangfor]
+    question: "Top 5 Sangfor firewalls by CPU usage"
+    promql: ['topk(5, sfSysCpuUsage)', 'topk(5, network:device_cpu_usage:max_percent{vendor="sangfor"})']
+
+  # ── 时间范围对比 ───────────────────────────────────────────────────
+  - id: tc-001
+    lang: zh
+    category: time_compare
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "wan-01 出向流量是上周同一时间的几倍"
+    promql: ['sum(rate(ifHCOutOctets{instance="wan-01"}[5m])) / sum(rate(ifHCOutOctets{instance="wan-01"}[5m] offset 7d))']
+  - id: tc-002
+    lang: zh
+    category: time_compare
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "入向流量比昨天同一时间增长超过 50% 的接口"
+    promql: ['rate(ifHCInOctets[5m]) > 1.5 * rate(ifHCInOctets[5m] offset 1d)']
+  - id: tc-003
+    lang: en
+    category: time_compare
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "Difference between current CPU and the same time yesterday for every device"
+    promql: ['network:device_cpu_usage:max_percent - network:device_cpu_usage:max_percent offset 1d']
+  - id: tc-004
+    lang: zh
+    category: time_compare
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "core-01 本周入向总流量是上周的多少倍"
+    promql: ['sum(increase(ifHCInOctets{instance="core-01"}[7d])) / sum(increase(ifHCInOctets{instance="core-01"}[7d] offset 7d))']
+  - id: tc-005
+    lang: zh
+    category: time_compare
+    difficulty: hard
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "过去 24 小时错包数比之前 7 天日均高 3 倍以上的接口"
+    promql: ['increase(ifInErrors[1d]) > 3 * (increase(ifInErrors[7d] offset 1d) / 7)']
+  - id: tc-006
+    lang: en
+    category: time_compare
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "Which interfaces have higher outbound traffic than one week ago?"
+    promql: ['rate(ifHCOutOctets[5m]) > rate(ifHCOutOctets[5m] offset 1w)', 'rate(ifHCOutOctets[5m]) > rate(ifHCOutOctets[5m] offset 7d)']
+  - id: tc-007
+    lang: zh
+    category: time_compare
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "防火墙会话数和昨天同一时段相比变化了多少"
+    promql: ['network:firewall_sessions:current - network:firewall_sessions:current offset 1d', 'sum(network:firewall_sessions:current) - sum(network:firewall_sessions:current offset 1d)']
+  - id: tc-008
+    lang: zh
+    category: time_compare
+    difficulty: hard
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "最近 1 小时和再往前 1 小时相比，平均入向带宽变化最大的 5 个接口"
+    promql: ['topk(5, abs(avg_over_time(rate(ifHCInOctets[5m])[1h:5m]) - avg_over_time(rate(ifHCInOctets[5m])[1h:5m] offset 1h)) * 8)']
+  - id: tc-009
+    lang: en
+    category: time_compare
+    difficulty: hard
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "Ratio of current inbound traffic on uplinks to the same time last week"
+    promql: ['rate(ifHCInOctets{ifAlias=~"(?i)uplink.*"}[5m]) / rate(ifHCInOctets{ifAlias=~"(?i)uplink.*"}[5m] offset 7d)']
+  - id: tc-010
+    lang: zh
+    category: time_compare
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "温度比昨天同一时间高 10 度以上的设备"
+    promql: ['network:device_temperature:max_celsius - network:device_temperature:max_celsius offset 1d > 10']
+  - id: tc-011
+    lang: en
+    category: time_compare
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "Devices whose memory usage grew by more than 10 points in the last 24 hours"
+    promql: ['network:device_memory_usage:max_percent - network:device_memory_usage:max_percent offset 1d > 10', 'delta(network:device_memory_usage:max_percent[1d]) > 10']
+  - id: tc-012
+    lang: zh
+    category: time_compare
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    vendors: [fortinet]
+    question: "会话数比上周同期多一倍的 FortiGate"
+    promql: ['fgSysSesCount > 2 * fgSysSesCount offset 7d']
+  - id: tc-013
+    lang: zh
+    category: time_compare
+    difficulty: hard
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "RTT 比昨天同一时间高一倍以上的目标"
+    promql: ['probe_icmp_duration_seconds{phase="rtt"} > 2 * probe_icmp_duration_seconds{phase="rtt"} offset 1d']
+
+  # ── 按机房 / 角色 / 厂商聚合 ─────────────────────────────────────────
+  - id: ag-001
+    lang: zh
+    category: aggregation
+    difficulty: easy
+    lab_expect: empty
+    lab_note: lab 没有设备不可达场景
+    question: "按机房统计不可达设备数"
+    promql: ['count by (site) (probe_success{job="blackbox-icmp"} == 0)']
+  - id: ag-002
+    lang: zh
+    category: aggregation
+    difficulty: medium
+    question: "按厂商统计设备平均 CPU"
+    promql: ['avg by (vendor) (network:device_cpu_usage:max_percent)']
+  - id: ag-003
+    lang: en
+    category: aggregation
+    difficulty: medium
+    question: "Total inbound traffic per device role"
+    promql: ['sum by (role) (rate(ifHCInOctets[5m]) * 8)', 'sum by (role) (rate(ifHCInOctets[5m])) * 8']
+  - id: ag-004
+    lang: zh
+    category: aggregation
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 link_down 后有结果
+    question: "每个机房 down 的接口数（管理 up）"
+    promql: ['count by (site) (ifOperStatus == 2 and on(instance, ifIndex) ifAdminStatus == 1)']
+  - id: ag-005
+    lang: zh
+    category: aggregation
+    difficulty: easy
+    question: "每个厂商各有多少台设备在采集"
+    promql: ['count by (vendor) (up{job="snmp"})']
+  - id: ag-006
+    lang: zh
+    category: aggregation
+    difficulty: medium
+    question: "dc1 机房核心交换机里最高的 CPU 是多少"
+    promql: ['max(network:device_cpu_usage:max_percent{site="dc1", role="core"})']
+  - id: ag-007
+    lang: en
+    category: aggregation
+    difficulty: medium
+    question: "Average memory usage by vendor"
+    promql: ['avg by (vendor) (network:device_memory_usage:max_percent)']
+  - id: ag-008
+    lang: zh
+    category: aggregation
+    difficulty: medium
+    question: "各机房防火墙会话总数"
+    promql: ['sum by (site) (network:firewall_sessions:current)']
+  - id: ag-009
+    lang: zh
+    category: aggregation
+    difficulty: medium
+    question: "按设备角色统计入向错包速率"
+    promql: ['sum by (role) (rate(ifInErrors[5m]))']
+  - id: ag-010
+    lang: en
+    category: aggregation
+    difficulty: easy
+    question: "Number of monitored devices per site"
+    promql: ['count by (site) (up{job="snmp"})']
+  - id: ag-011
+    lang: zh
+    category: aggregation
+    difficulty: hard
+    question: "每个机房上行口的平均入向利用率"
+    promql: ['avg by (site) (rate(ifHCInOctets{ifAlias=~"(?i)uplink.*"}[5m]) * 8 / (ifHighSpeed{ifAlias=~"(?i)uplink.*"} * 1e6 > 0))']
+  - id: ag-012
+    lang: zh
+    category: aggregation
+    difficulty: medium
+    vendors: [huawei, h3c]
+    question: "华为、H3C 两个厂商的设备最高温度各是多少（按厂商）"
+    promql: ['max by (vendor) (network:device_temperature:max_celsius{vendor=~"huawei|h3c"})']
+  - id: ag-013
+    lang: en
+    category: aggregation
+    difficulty: medium
+    question: "Average RTT per site in milliseconds"
+    promql: ['avg by (site) (probe_icmp_duration_seconds{phase="rtt"}) * 1000']
+  - id: ag-014
+    lang: zh
+    category: aggregation
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 temp_high 后有结果
+    question: "各厂商温度超过 70 度的设备数"
+    promql: ['count by (vendor) (network:device_temperature:max_celsius > 70)']
+  - id: ag-015
+    lang: zh
+    category: aggregation
+    difficulty: medium
+    question: "campus-b 园区接入交换机的总出向流量"
+    promql: ['sum(rate(ifHCOutOctets{site="campus-b", role="access"}[5m])) * 8']
+
+  # ── 容量趋势 ─────────────────────────────────────────────────────
+  - id: ct-001
+    lang: zh
+    category: capacity_trend
+    difficulty: hard
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "按过去 7 天趋势，wan-01 xe-0/0/1 入向带宽 30 天后会是多少"
+    promql: ['predict_linear((rate(ifHCInOctets{instance="wan-01", ifName="xe-0/0/1"}[1h]) * 8)[7d:1h], 30 * 86400)']
+  - id: ct-002
+    lang: zh
+    category: capacity_trend
+    difficulty: hard
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "按 7 天趋势，30 天内入向利用率会超过 90% 的上行口"
+    promql: ['predict_linear((rate(ifHCInOctets{ifAlias=~"(?i)uplink.*"}[1h]) * 8 / (ifHighSpeed{ifAlias=~"(?i)uplink.*"} * 1e6 > 0))[7d:1h], 30 * 86400) > 0.9']
+  - id: ct-003
+    lang: en
+    category: capacity_trend
+    difficulty: hard
+    question: "Predict firewall session counts 30 days from now based on the last 2 weeks"
+    promql: ['predict_linear(network:firewall_sessions:current[14d], 30 * 86400)']
+  - id: ct-004
+    lang: zh
+    category: capacity_trend
+    difficulty: hard
+    question: "按 3 天趋势，一周内内存会超过 95% 的设备"
+    promql: ['predict_linear(network:device_memory_usage:max_percent[3d], 7 * 86400) > 95']
+  - id: ct-005
+    lang: zh
+    category: capacity_trend
+    difficulty: medium
+    vendors: [cisco]
+    question: "Cisco processor 内存池空闲内存每天下降多少字节（排查泄漏）"
+    promql: ['-deriv(ciscoMemoryPoolFree{ciscoMemoryPoolType="1"}[7d]) * 86400']
+  - id: ct-006
+    lang: en
+    category: capacity_trend
+    difficulty: hard
+    vendors: [fortinet]
+    question: "Which FortiGates will exceed 80% of session capacity within 30 days?"
+    promql:
+      - 'predict_linear(network:firewall_sessions:current{vendor="fortinet"}[7d], 30 * 86400) / on(instance) group_left network:firewall_session_capacity:max > 0.8'
+      - 'predict_linear(fgSysSesCount[7d], 30 * 86400) / on(instance) group_left rst_firewall_session_capacity > 0.8'
+  - id: ct-007
+    lang: zh
+    category: capacity_trend
+    difficulty: medium
+    question: "核心交换机上行口最近 1 天的平均入向带宽"
+    promql: ['avg_over_time((rate(ifHCInOctets{role="core", ifAlias=~"(?i)uplink.*"}[5m]) * 8)[1d:5m])']
+  - id: ct-008
+    lang: zh
+    category: capacity_trend
+    difficulty: hard
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "按过去 7 天的增长速度，各接口出向利用率还有多少天到 100%"
+    promql: ['(1 - rate(ifHCOutOctets[1h]) * 8 / (ifHighSpeed * 1e6 > 0)) / deriv((rate(ifHCOutOctets[1h]) * 8 / (ifHighSpeed * 1e6 > 0))[7d:1h]) / 86400 > 0']
+  - id: ct-009
+    lang: en
+    category: capacity_trend
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "Daily growth of total inbound traffic on wan-01 over the last week, in bps per day"
+    promql: ['deriv((sum(rate(ifHCInOctets{instance="wan-01"}[1h])) * 8)[7d:1h]) * 86400']
+  - id: ct-010
+    lang: zh
+    category: capacity_trend
+    difficulty: hard
+    vendors: [paloalto]
+    question: "按 7 天趋势，Palo Alto 会话数 30 天后会不会超过设备上限"
+    promql: ['predict_linear(panSessionActive[7d], 30 * 86400) > panSessionMax']
+  - id: ct-011
+    lang: zh
+    category: capacity_trend
+    difficulty: medium
+    question: "SNMP 采集耗时是不是在变长（过去 7 天每天增加多少秒）"
+    promql: ['deriv(snmp_scrape_duration_seconds[7d]) * 86400']
+  - id: ct-012
+    lang: en
+    category: capacity_trend
+    difficulty: hard
+    vendors: [checkpoint]
+    question: "Forecast Check Point connection count 14 days ahead from a 7-day trend"
+    promql: ['predict_linear(fwNumConn[7d], 14 * 86400)']
+
+  # ── 防火墙：会话 / HA ──────────────────────────────────────────────
+  - id: fw-001
+    lang: zh
+    category: firewall
+    difficulty: easy
+    vendors: [fortinet]
+    question: "所有 FortiGate 的会话数"
+    promql: ['fgSysSesCount', 'network:firewall_sessions:current{vendor="fortinet"}']
+  - id: fw-002
+    lang: zh
+    category: firewall
+    difficulty: easy
+    vendors: [huawei]
+    question: "华为防火墙当前会话数"
+    promql: ['sum by (instance) (hwSecStatMonTotalSess)', 'network:firewall_sessions:current{vendor="huawei"}']
+  - id: fw-003
+    lang: en
+    category: firewall
+    difficulty: easy
+    vendors: [cisco]
+    question: "Current connection count on Cisco ASA firewalls"
+    promql: ['cfwConnectionStatValue{cfwConnectionStatService="40", cfwConnectionStatType="6"}']
+  - id: fw-004
+    lang: zh
+    category: firewall
+    difficulty: medium
+    question: "会话数超过容量 80% 的防火墙"
+    promql: ['network:firewall_sessions:current / on(instance) group_left network:firewall_session_capacity:max > 0.8']
+  - id: fw-005
+    lang: zh
+    category: firewall
+    difficulty: medium
+    vendors: [h3c]
+    question: "H3C 防火墙会话总数"
+    promql: ['sum by (instance) (hh3cSessionStatCount)', 'network:firewall_sessions:current{vendor="h3c"}']
+  - id: fw-006
+    lang: en
+    category: firewall
+    difficulty: medium
+    vendors: [juniper]
+    question: "SRX session table utilization"
+    promql: ['sum by (instance) (jnxJsSPUMonitoringCurrentFlowSession) / sum by (instance) (jnxJsSPUMonitoringMaxFlowSession)']
+  - id: fw-007
+    lang: zh
+    category: firewall
+    difficulty: easy
+    vendors: [paloalto]
+    question: "Palo Alto 会话表使用率"
+    promql: ['panSessionUtilization', '100 * panSessionActive / panSessionMax']
+  - id: fw-008
+    lang: zh
+    category: firewall
+    difficulty: medium
+    vendors: [checkpoint]
+    question: "Check Point 当前连接数和峰值连接数"
+    promql: ['{__name__=~"fwNumConn|fwPeakNumConn"}']
+  - id: fw-009
+    lang: zh
+    category: firewall
+    difficulty: medium
+    vendors: [fortinet]
+    question: "FortiGate 每秒新建会话数"
+    promql: ['fgSysSesRate1']
+  - id: fw-010
+    lang: zh
+    category: firewall
+    difficulty: hard
+    question: "过去 1 小时发生过主备切换的防火墙"
+    promql: ['changes(hwVgmpGroupCfgState[1h]) > 0 or changes(cfwHardwareStatusValue{cfwHardwareType="6"}[1h]) > 0 or changes(hillstoneSysHAStatus[1h]) > 0 or count by (instance) (count_over_time(panSysHAState[1h])) > 1 or count by (instance) (count_over_time(haState[1h])) > 1']
+  - id: fw-011
+    lang: en
+    category: firewall
+    difficulty: easy
+    lab_expect: empty
+    lab_note: lab FortiGate 单机，无 HA 未同步
+    vendors: [fortinet]
+    question: "FortiGate HA members that are out of sync"
+    promql: ['fgHaStatsSyncStatus == 0']
+  - id: fw-012
+    lang: zh
+    category: firewall
+    difficulty: easy
+    vendors: [hillstone]
+    question: "山石防火墙的会话数"
+    promql: ['hillstoneSysSessionCount', 'network:firewall_sessions:current{vendor="hillstone"}']
+  - id: fw-013
+    lang: zh
+    category: firewall
+    difficulty: medium
+    vendors: [hillstone]
+    question: "山石防火墙的会话数和 HA 状态"
+    promql: ['{__name__=~"hillstoneSysSessionCount|hillstoneSysHAStatus"}']
+  - id: fw-014
+    lang: en
+    category: firewall
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 防火墙 CPU 常态 < 40%
+    question: "Firewalls with CPU above 80%"
+    promql: ['network:device_cpu_usage:max_percent{role="firewall"} > 80']
+  - id: fw-015
+    lang: zh
+    category: firewall
+    difficulty: easy
+    vendors: [sangfor]
+    question: "深信服防火墙的会话数"
+    promql: ['sfSessionCount', 'network:firewall_sessions:current{vendor="sangfor"}']
+  - id: fw-016
+    lang: zh
+    category: firewall
+    difficulty: medium
+    vendors: [juniper]
+    question: "Juniper 设备过去一天路由引擎（RE）主备切换了几次"
+    promql: ['increase(jnxRedundancySwitchoverCount[1d])']
+  - id: fw-017
+    lang: en
+    category: firewall
+    difficulty: medium
+    lab_expect: empty
+    lab_note: ha_failover 场景只互换角色，单元不 down
+    vendors: [cisco]
+    question: "Which ASA failover units are down or in error?"
+    promql: ['cfwHardwareStatusValue{cfwHardwareType=~"6|7"} == 3 or cfwHardwareStatusValue{cfwHardwareType=~"6|7"} == 4']
+  - id: fw-018
+    lang: en
+    category: firewall
+    difficulty: easy
+    vendors: [fortinet]
+    question: "Show session counts for every FortiGate"
+    promql: ['fgSysSesCount', 'network:firewall_sessions:current{vendor="fortinet"}']
+  - id: fw-019
+    lang: zh
+    category: firewall
+    difficulty: medium
+    vendors: [huawei]
+    question: "华为防火墙 UDP 会话占总会话的比例"
+    promql: ['hwSecStatMonUdpSess / hwSecStatMonTotalSess']
+
+  # ── 采集链路 ─────────────────────────────────────────────────────
+  - id: co-001
+    lang: zh
+    category: collection
+    difficulty: easy
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 snmp_dead 后有结果
+    question: "SNMP 采集失败的设备"
+    promql: ['up{job="snmp"} == 0']
+  - id: co-002
+    lang: en
+    category: collection
+    difficulty: easy
+    question: "SNMP scrape success ratio per job"
+    promql: ['avg by (job) (up{job="snmp"})']
+  - id: co-003
+    lang: zh
+    category: collection
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 snmp_dead 后有结果（超时重传；场景关闭后 15 分钟内仍可见）
+    question: "过去 15 分钟 SNMP 有重传的设备"
+    promql: ['sum_over_time(snmp_scrape_packets_retried[15m]) > 0']
+  - id: co-004
+    lang: zh
+    category: collection
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab SNMP 采集 < 1s
+    question: "SNMP 采集耗时超过 8 秒的设备"
+    promql: ['snmp_scrape_duration_seconds > 8']
+  - id: co-005
+    lang: en
+    category: collection
+    difficulty: medium
+    lab_expect: empty
+    lab_note: lab 只有约 1 小时数据，需要 offset 1d/7d 或 7 天趋势的历史
+    question: "SNMP targets returning less than half of the samples they returned yesterday"
+    promql: ['scrape_samples_scraped{job="snmp"} < 0.5 * scrape_samples_scraped{job="snmp"} offset 1d']
+  - id: co-006
+    lang: zh
+    category: collection
+    difficulty: medium
+    question: "snmp_exporter 各模块采集耗时的 P95"
+    promql: ['histogram_quantile(0.95, sum by (module, le) (rate(snmp_collection_duration_seconds_bucket[5m])))']
+  - id: co-007
+    lang: zh
+    category: collection
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 snmp_dead 后有结果
+    question: "ping 得通但 SNMP 采不到的设备"
+    promql: ['up{job="snmp"} == 0 and on(instance) probe_success{job="blackbox-icmp"} == 1']
+  - id: co-008
+    lang: en
+    category: collection
+    difficulty: medium
+    question: "How many PDUs does each SNMP target return per scrape?"
+    promql: ['snmp_scrape_pdus_returned', 'sum by (instance) (snmp_scrape_pdus_returned)']
+  - id: co-009
+    lang: zh
+    category: collection
+    difficulty: easy
+    question: "blackbox exporter 本身是否正常"
+    promql: ['up{job="blackbox-icmp"}']
+  - id: co-010
+    lang: en
+    category: collection
+    difficulty: easy
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 snmp_dead 后有结果
+    question: "Which SNMP targets are currently down?"
+    promql: ['up{job="snmp"} == 0']
+
+  # ── 光模块（H3C HH3C-TRANSCEIVER-INFO-MIB、Cisco CISCO-ENTITY-SENSOR-MIB）───────
+  - id: op-001
+    lang: zh
+    category: optics
+    difficulty: easy
+    question: "agg-03 各端口的收光功率是多少 dBm？"
+    promql:
+      - 'hh3cTransceiverCurRXPower{instance="agg-03"} / 100'
+      - 'network:transceiver_rx_power:dbm{instance="agg-03"}'
+  - id: op-002
+    lang: en
+    category: optics
+    difficulty: medium
+    question: "Which 5 optics have the lowest receive power right now? Leave out dark ports."
+    promql:
+      - 'bottomk(5, network:transceiver_rx_power:dbm > -30)'
+  - id: op-003
+    lang: zh
+    category: optics
+    difficulty: medium
+    question: "acc-02 端口 Te1/1/49 的收光功率（dBm）"
+    promql:
+      - 'entSensorValue{instance="acc-02", entPhysicalName="Te1/1/49 Receive Power Sensor"} / on(instance, entPhysicalIndex) group_left() (10 ^ entSensorPrecision)'
+      - 'network:transceiver_rx_power:dbm{instance="acc-02", port="Te1/1/49"}'
+  - id: op-004
+    lang: zh
+    category: optics
+    difficulty: hard
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 optic_decay 后 agg-03 HGE1/0/1 有结果
+    question: "过去 1 小时收光功率在持续下降、每小时掉超过 1 dB 的光口"
+    promql:
+      - 'deriv(network:transceiver_rx_power:dbm[1h]) * 3600 < -1'
+      - 'deriv(hh3cTransceiverCurRXPower[1h]) / 100 * 3600 < -1'
+  - id: op-005
+    lang: en
+    category: optics
+    difficulty: hard
+    question: "How many dB of headroom do the H3C optics have above their receive low-warning threshold?"
+    promql:
+      - 'network:transceiver_rx_power:dbm{vendor="h3c"} - on(instance, port) network:transceiver_rx_power_low_warn:dbm{vendor="h3c"}'
+      - 'hh3cTransceiverCurRXPower / 100 - 10 * log10(hh3cTransceiverRcvPwrLoWarn / 10000)'
+
+  # ── BGP（BGP4-MIB）────────────────────────────────────────────────
+  - id: bg-001
+    lang: zh
+    category: routing
+    difficulty: easy
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 optic_decay 且 agg-03 上行口失光后有结果
+    question: "哪些 BGP 会话没有建立？"
+    promql:
+      - 'bgpPeerState != 6'
+      - 'bgpPeerState != 6 and on(instance, bgpPeerRemoteAddr) bgpPeerAdminStatus == 2'
+  - id: bg-002
+    lang: en
+    category: routing
+    difficulty: easy
+    question: "How many established BGP sessions does each device have?"
+    promql: ['count by (instance) (bgpPeerState == 6)']
+  - id: bg-003
+    lang: zh
+    category: routing
+    difficulty: medium
+    question: "过去 1 小时 BGP 会话重建次数最多的 5 个对等体"
+    promql: ['topk(5, increase(bgpPeerFsmEstablishedTransitions[1h]))']
+  - id: bg-004
+    lang: zh
+    category: routing
+    difficulty: medium
+    question: "core-01 有哪些 eBGP 会话（对端 AS 和本端不同）？"
+    promql:
+      - 'bgpPeerRemoteAs{instance="core-01"} != on(instance) group_left() bgpLocalAs{instance="core-01"}'
+      - 'bgpPeerRemoteAs{instance="core-01"} != 65000'
+  - id: bg-005
+    lang: en
+    category: routing
+    difficulty: medium
+    lab_expect: scenario
+    lab_note: 打开 lab 场景 optic_decay 后（会话抖动重建），agg-03 / core-01 有结果
+    question: "Which BGP sessions on agg-03 have been up for less than an hour?"
+    promql:
+      - 'bgpPeerFsmEstablishedTime{instance="agg-03"} < 3600 and on(instance, bgpPeerRemoteAddr) bgpPeerState{instance="agg-03"} == 6'

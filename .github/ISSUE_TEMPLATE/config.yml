@@ -6,6 +6,6 @@ contact_links:
   - name: Documentation
     url: https://reallysec.com/en/docs/prometheus-ai-copilot
     about: Installation, configuration, and usage guides.
-  - name: Commercial editions and support
+  - name: Enterprise edition and support
     url: https://reallysec.com
-    about: Professional and Enterprise editions, licensing, and support.
+    about: Enterprise edition, licensing, and support.

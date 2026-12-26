@@ -1,0 +1,59 @@
+# 迈普（Maipu，第二档：CPU、内存、温度）。MPIOS-MIB。
+# OID/类型已按 LibreNMS MPIOS-MIB 核实（2026-10-06）。可信度仍为中：MyPower 交换机是否实现
+# MPIOS-MIB 未核实；MIB 里只有 CPU 温度（sysCpuTemper）和主板温度，没有风扇/电源对象。
+# 指标名沿用内容包名字，括号里是真实 MIB 对象名。
+source: MPIOS-MIB
+snmp_exporter_modules: [maipu]
+naming_basis: generator_default_inferred
+needs_lab_alignment: false
+lab_confidence: medium
+vendors: [maipu]
+tier: 2
+applies_to: 迈普路由器（MPIOS），MyPower 交换机待核实
+common_labels: {}
+
+metrics:
+  - name: mpCpuUsage5Min
+    oid: 1.3.6.1.4.1.5651.3.20.1.1.3.5.1.10
+    mib_object: MPIOS-MIB::cpuUtilCurrentUtil
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: CPU 当前利用率（真实对象名 cpuUtilCurrentUtil，MIB 原文 "current utilization"），按 CPU 分条。注意不是 5 分钟平均，指标名里的 5Min 只是沿用；要平滑请用 avg_over_time。
+    description_en: Current CPU usage (MIB object cpuUtilCurrentUtil, "current utilization"), per CPU. Not a 5-minute average despite the name; smooth with avg_over_time.
+    labels: [cpuUtilCpuId]
+    vendors: [maipu]
+    promql:
+      - desc_zh: 迈普设备 CPU
+        desc_en: Maipu device CPU
+        expr: max by (instance) (mpCpuUsage5Min)
+
+  - name: mpMemUsage
+    oid: 1.3.6.1.4.1.5651.3.20.1.1.1.9
+    mib_object: MPIOS-MIB::allocBytesPercent
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 已分配内存百分比（真实对象名 allocBytesPercent）。
+    description_en: Allocated memory percent (MIB object allocBytesPercent).
+    labels: []
+    vendors: [maipu]
+    promql:
+      - desc_zh: 迈普设备内存使用率
+        desc_en: Maipu memory usage
+        expr: mpMemUsage
+
+  - name: mpTemperature
+    oid: 1.3.6.1.4.1.5651.3.20.1.1.4.1
+    mib_object: MPIOS-MIB::sysCpuTemper
+    oid_verified: true
+    type: gauge
+    unit: celsius
+    description_zh: CPU 温度。
+    description_en: CPU temperature.
+    labels: []
+    vendors: [maipu]
+    promql:
+      - desc_zh: 迈普设备温度
+        desc_en: Maipu device temperature
+        expr: mpTemperature

@@ -1,0 +1,226 @@
+# snmp_exporter generator input for RST AI Copilot for Prometheus (network content pack).
+# Module names == vendors.yaml `snmp_exporter_modules`; metric names == metric dictionary names.
+# Where the content pack name differs from the MIB object, `overrides.<mibObject>.name` renames it
+# (the dictionary records the real object as `mib_object`). Index labels keep the MIB INDEX names.
+# Regenerate: see README.md in this directory.
+# Sangfor (sangfor module) has no public MIB and lives in sangfor.snmp.yml, not here.
+auths:
+  public_v2:
+    version: 2
+    community: public
+
+modules:
+  system:
+    walk: [sysDescr, sysObjectID, sysUpTime, sysName, sysLocation]
+    overrides:
+      sysObjectID: {type: OctetString}
+
+  if_mib:
+    walk: [ifAdminStatus, ifOperStatus, ifLastChange, ifMtu, ifSpeed, ifType,
+           ifInDiscards, ifInErrors, ifOutDiscards, ifOutErrors, ifInOctets, ifOutOctets,
+           ifHCInOctets, ifHCOutOctets, ifHCInUcastPkts, ifHCOutUcastPkts,
+           ifHCInMulticastPkts, ifHCOutMulticastPkts, ifHCInBroadcastPkts, ifHCOutBroadcastPkts, ifHighSpeed]
+    lookups:
+      - source_indexes: [ifIndex]
+        lookup: ifAlias
+      - source_indexes: [ifIndex]
+        lookup: ifDescr
+      - source_indexes: [ifIndex]
+        lookup: ifName
+    overrides:
+      ifAlias: {ignore: true}
+      ifDescr: {ignore: true}
+      ifName: {ignore: true}
+      ifType: {type: EnumAsInfo}
+
+  lldp:
+    walk: [lldpLocPortId, lldpRemChassisId, lldpRemPortId, lldpRemPortDesc, lldpRemSysName]
+    overrides:
+      lldpLocPortId: {type: DisplayString}
+      lldpRemPortId: {type: DisplayString}
+      lldpRemPortDesc: {type: DisplayString}
+      lldpRemSysName: {type: DisplayString}
+      lldpRemChassisId: {type: PhysAddress48}
+
+  # ---- generic fallback (HOST-RESOURCES-MIB / ENTITY-SENSOR-MIB) ----
+  hrDevice:
+    walk: [hrProcessorLoad]
+
+  hrStorage:
+    walk: [hrStorageAllocationUnits, hrStorageSize, hrStorageUsed]
+    lookups:
+      - source_indexes: [hrStorageIndex]
+        lookup: hrStorageDescr
+
+  entity_sensor:
+    walk: [entPhySensorType, entPhySensorScale, entPhySensorPrecision, entPhySensorValue, entPhySensorOperStatus]
+    lookups:
+      - source_indexes: [entPhysicalIndex]
+        lookup: entPhysicalName
+
+  # ---- Huawei ----
+  huawei:
+    walk: [hwEntityCpuUsage, hwEntityCpuUsageThreshold, hwEntityMemUsage, hwEntityMemUsageThreshold,
+           hwEntityTemperature, hwEntityTemperatureThreshold, hwEntityFanSpeed, hwEntityFanState, hwEntityPwrState]
+    lookups:
+      - source_indexes: [entPhysicalIndex]
+        lookup: entPhysicalName
+
+  # Numeric OIDs: HUAWEI-SECURITY-STAT-MIB (2011.6.122.15) defines the same names; the content pack uses
+  # HUAWEI-SECSTAT-MIB (2011.5.25.11). The two differ in OIDs; do not swap them by name.
+  huawei_usg:
+    walk: [1.3.6.1.4.1.2011.5.25.11.1.2.1.4, 1.3.6.1.4.1.2011.5.25.11.1.2.1.6, 1.3.6.1.4.1.2011.5.25.11.1.2.1.7,
+           hwVgmpGroupCfgState]
+    # Counter64 in HUAWEI-SECSTAT-MIB, but the value is the current session count. Keyed by OID: a type
+    # override keyed by name resolves to the same-named HUAWEI-SECURITY-STAT-MIB node and is silently lost.
+    overrides:
+      1.3.6.1.4.1.2011.5.25.11.1.2.1.4: {type: gauge}   # hwSecStatMonTotalSess
+      1.3.6.1.4.1.2011.5.25.11.1.2.1.6: {type: gauge}   # hwSecStatMonTcpSess
+      1.3.6.1.4.1.2011.5.25.11.1.2.1.7: {type: gauge}   # hwSecStatMonUdpSess
+
+  # ---- H3C ----
+  h3c:
+    walk: [hh3cEntityExtCpuUsage, hh3cEntityExtCpuUsageThreshold, hh3cEntityExtMemUsage, hh3cEntityExtMemUsageThreshold,
+           hh3cEntityExtTemperature, hh3cEntityExtTemperatureThreshold, hh3cEntityExtErrorStatus,
+           hh3cDevMFanStatus, hh3cDevMPowerStatus,
+           hh3cTransceiverCurRXPower, hh3cTransceiverCurTXPower, hh3cTransceiverRcvPwrLoWarn, hh3cTransceiverRcvPwrLoAlarm]
+    lookups:   # hh3cEntityExtPhysicalIndex carries entPhysicalIndex values
+      - source_indexes: [hh3cEntityExtPhysicalIndex]
+        lookup: entPhysicalName
+      # hh3cTransceiverInfoTable is indexed by ifIndex (HH3C-TRANSCEIVER-INFO-MIB)
+      - source_indexes: [ifIndex]
+        lookup: ifAlias
+      - source_indexes: [ifIndex]
+        lookup: ifDescr
+      - source_indexes: [ifIndex]
+        lookup: ifName
+
+  h3c_fw:
+    walk: [hh3cSessionStatCount]
+
+  # ---- Cisco ----
+  cisco:
+    walk: [cpmCPUTotal5secRev, cpmCPUTotal1minRev, cpmCPUTotal5minRev, cpmCPUMemoryUsed, cpmCPUMemoryFree,
+           ciscoMemoryPoolUsed, ciscoMemoryPoolFree,
+           ciscoEnvMonTemperatureStatusValue, ciscoEnvMonTemperatureThreshold, ciscoEnvMonTemperatureState,
+           ciscoEnvMonFanState, ciscoEnvMonSupplyState,
+           entSensorType, entSensorScale, entSensorPrecision, entSensorValue, entSensorStatus,
+           entSensorThresholdSeverity, entSensorThresholdRelation, entSensorThresholdValue]
+    lookups:
+      # CISCO-ENTITY-SENSOR-MIB: transceiver sensors are entPhysical entries named "<port> Receive Power Sensor"
+      - source_indexes: [entPhysicalIndex]
+        lookup: entPhysicalName
+      - source_indexes: [ciscoMemoryPoolType]
+        lookup: ciscoMemoryPoolName
+      - source_indexes: [ciscoEnvMonTemperatureStatusIndex]
+        lookup: ciscoEnvMonTemperatureStatusDescr
+      - source_indexes: [ciscoEnvMonFanStatusIndex]
+        lookup: ciscoEnvMonFanStatusDescr
+      - source_indexes: [ciscoEnvMonSupplyStatusIndex]
+        lookup: ciscoEnvMonSupplyStatusDescr
+
+  # ---- BGP4-MIB (RFC 4273): vendor-neutral session state ----
+  bgp:
+    walk: [bgpLocalAs, bgpPeerState, bgpPeerAdminStatus, bgpPeerRemoteAs,
+           bgpPeerFsmEstablishedTransitions, bgpPeerFsmEstablishedTime]
+    lookups:
+      - source_indexes: [bgpPeerRemoteAddr]
+        lookup: bgpPeerLocalAddr
+
+  cisco_asa:
+    walk: [cpmCPUTotal5secRev, cpmCPUTotal1minRev, cpmCPUTotal5minRev, cpmCPUMemoryUsed, cpmCPUMemoryFree,
+           ciscoMemoryPoolUsed, ciscoMemoryPoolFree,
+           entSensorType, entSensorValue, entSensorStatus, cefcFRUPowerOperStatus,
+           cfwConnectionStatValue, cfwHardwareStatusValue]
+    lookups:
+      - source_indexes: [ciscoMemoryPoolType]
+        lookup: ciscoMemoryPoolName
+      - source_indexes: [entPhysicalIndex]
+        lookup: entPhysicalName
+
+  # ---- Ruijie ----
+  ruijie:
+    walk: [ruijieNodeCPUTotal5min, ruijieMemoryPoolCurrentUtilization, ruijieSystemMultipleTemperatureCurrent,
+           ruijieSystemFanStatus, ruijieSystemElectricalInformationStatus]
+    overrides:
+      ruijieNodeCPUTotal5min: {name: ruijieCPUUtilization5Min}
+      ruijieSystemMultipleTemperatureCurrent: {name: ruijieSystemTemperatureCurrent}
+      ruijieSystemElectricalInformationStatus: {name: ruijieSystemPowerStatus}
+
+  # ---- Juniper ----
+  juniper:
+    walk: [jnxOperatingState, jnxOperatingTemp, jnxOperatingCPU, jnxOperatingBuffer, jnxRedundancySwitchoverCount]
+    lookups:
+      - source_indexes: [jnxOperatingContentsIndex, jnxOperatingL1Index, jnxOperatingL2Index, jnxOperatingL3Index]
+        lookup: jnxOperatingDescr
+
+  juniper_srx:
+    walk: [jnxJsSPUMonitoringCPUUsage, jnxJsSPUMonitoringCurrentFlowSession, jnxJsSPUMonitoringMaxFlowSession,
+           jnxJsSPUMonitoringCurrentTotalSession]
+
+  # ---- Fortinet ----
+  fortigate:
+    walk: [fgSysCpuUsage, fgSysMemUsage, fgSysSesCount, fgSysSesRate1,
+           fgHwSensorEntValue, fgHwSensorEntAlarmStatus, fgHaSystemMode, fgHaStatsSyncStatus, fgHaStatsCpuUsage]
+    lookups:
+      - source_indexes: [fgHwSensorEntIndex]
+        lookup: fgHwSensorEntName
+    overrides:
+      fgHwSensorEntValue:   # OCTET STRING reading ("45", "5600", "12.06") -> number, same metric name
+        regex_extracts:
+          '':
+            - regex: '^\s*(-?[0-9.]+).*$'
+              value: '$1'
+
+  # ---- ZTE (numeric OIDs: ZXR10-SYSTEM-HARDWARE-MIB, used by newer ZXR10/ZXA10, reuses these names) ----
+  zte:
+    walk: [1.3.6.1.4.1.3902.3.3.1.1.12, 1.3.6.1.4.1.3902.3.3.1.1.4, 1.3.6.1.4.1.3902.3.3.1.1.3,
+           1.3.6.1.4.1.3902.3.2.3.1.10]
+    overrides:
+      zxr10SlotTemperature: {name: zxr10SystemTemperature}
+
+  # ---- Maipu (MPIOS-MIB; MyPower switch support unverified) ----
+  maipu:
+    walk: [cpuUtilCurrentUtil, allocBytesPercent, sysCpuTemper]
+    overrides:
+      cpuUtilCurrentUtil: {name: mpCpuUsage5Min}
+      allocBytesPercent: {name: mpMemUsage}
+      sysCpuTemper: {name: mpTemperature}
+
+  # ---- Palo Alto ----
+  paloalto:
+    walk: [panSysHAState, panSessionUtilization, panSessionMax, panSessionActive]
+
+  # ---- Hillstone (numeric OIDs: sysCPU/sysHAStatus etc. are generic names that collide across MIBs) ----
+  hillstone:
+    walk: [1.3.6.1.4.1.28557.2.2.1.3, 1.3.6.1.4.1.28557.2.2.1.4, 1.3.6.1.4.1.28557.2.2.1.5,
+           1.3.6.1.4.1.28557.2.2.1.6, 1.3.6.1.4.1.28557.2.2.1.7, 1.3.6.1.4.1.28557.2.2.1.8,
+           hillstoneTemperatureValue, hillstoneFanState, hillstonePowerState]
+    overrides:
+      sysCPU: {name: hillstoneSysCpuUtil}
+      sysTotalMemory: {name: hillstoneSysMemTotal}
+      sysCurMemory: {name: hillstoneSysMemUsed}
+      sysTotalSession: {name: hillstoneSysSessionMax, type: gauge}   # Counter32 in MIB, but it is the capacity
+      sysCurSession: {name: hillstoneSysSessionCount}
+      sysHAStatus: {name: hillstoneSysHAStatus}
+      hillstoneTemperatureValue: {name: hillstoneSysTemperature}
+      hillstoneFanState: {name: hillstoneFanStatus}
+      hillstonePowerState: {name: hillstonePowerStatus}
+
+  # ---- Check Point ----
+  checkpoint:
+    walk: [fwNumConn, fwPeakNumConn, fwConnTableLimit, procUsage, multiProcUsage, memTotalReal64, memActiveReal64,
+           tempertureSensorValue, haState]
+    lookups:
+      - source_indexes: [tempertureSensorIndex]
+        lookup: tempertureSensorName
+    overrides:
+      memTotalReal64: {type: gauge}    # Counter64 in CHECKPOINT-MIB, value is a byte count
+      memActiveReal64: {type: gauge}
+      haState: {type: DisplayString}
+      tempertureSensorValue:
+        name: sensorsTemperatureValue
+        regex_extracts:
+          '':
+            - regex: '^\s*(-?[0-9.]+).*$'
+              value: '$1'

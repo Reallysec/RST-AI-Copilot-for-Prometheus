@@ -1,0 +1,12 @@
+# Dev Alertmanager for docker-compose.yml. Routes everything to a no-op
+# receiver: Copilot reads alerts and manages silences; it does not replace the
+# customer's notification routing.
+route:
+  receiver: "null"
+  group_by: ["alertname", "instance"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: "null"

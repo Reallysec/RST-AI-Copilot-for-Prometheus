@@ -1,0 +1,94 @@
+# BGP4-MIB (RFC 4273) - BGP 会话状态，各厂商路由器/三层交换机普遍支持（华为、H3C、Cisco、Juniper、Arista 等）。
+# 命名：snmp_exporter generator 默认规则（指标名 = MIB 对象名），模块名 bgp。
+# 索引是对端 IPv4 地址（bgpPeerRemoteAddr），lookup 带出本端地址 bgpPeerLocalAddr。不含前缀数（各家私有 MIB 才有）。
+# 只覆盖 IPv4 对等体；IPv6/VRF 内对等体需要厂商私有 MIB 或 BGP4V2-MIB，这里不覆盖。
+source: BGP4-MIB
+snmp_exporter_modules: [bgp]
+naming_basis: standard
+needs_lab_alignment: false
+lab_confidence: high
+vendors: [huawei, h3c, cisco, juniper]
+common_labels:
+  bgpPeerRemoteAddr: 对端地址（表索引） / peer address (table index)
+  bgpPeerLocalAddr: 本端地址（lookup） / local address (lookup)
+
+metrics:
+  - name: bgpPeerState
+    oid: 1.3.6.1.2.1.15.3.1.2
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: idle, 2: connect, 3: active, 4: opensent, 5: openconfirm, 6: established}
+    description_zh: BGP 会话状态，6=established 为正常；其他值表示会话没起来。
+    description_en: BGP session state; 6=established is normal, anything else means the session is not up.
+    labels: [bgpPeerRemoteAddr, bgpPeerLocalAddr]
+    vendors: [huawei, h3c, cisco, juniper]
+    promql:
+      - desc_zh: 没有建立的 BGP 会话
+        desc_en: BGP sessions not established
+        expr: bgpPeerState != 6 and on(instance, bgpPeerRemoteAddr) bgpPeerAdminStatus == 2
+      - desc_zh: 每台设备已建立的会话数
+        desc_en: Established sessions per device
+        expr: count by (instance) (bgpPeerState == 6)
+
+  - name: bgpPeerAdminStatus
+    oid: 1.3.6.1.2.1.15.3.1.3
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: stop, 2: start}
+    description_zh: 管理状态，2=start（已启用）；1=stop 表示人为关闭，不算故障。
+    description_en: Admin status; 2=start (enabled), 1=stop means shut down on purpose.
+    labels: [bgpPeerRemoteAddr, bgpPeerLocalAddr]
+    vendors: [huawei, h3c, cisco, juniper]
+    promql: []
+
+  - name: bgpPeerRemoteAs
+    oid: 1.3.6.1.2.1.15.3.1.9
+    oid_verified: true
+    type: gauge
+    unit: AS number
+    description_zh: 对端 AS 号（16 位；4 字节 AS 需厂商私有 MIB）。与本端 AS 相同即 iBGP。
+    description_en: Peer AS number (16-bit; 4-byte AS needs vendor MIBs). Same as the local AS means iBGP.
+    labels: [bgpPeerRemoteAddr, bgpPeerLocalAddr]
+    vendors: [huawei, h3c, cisco, juniper]
+    promql: []
+
+  - name: bgpPeerFsmEstablishedTransitions
+    oid: 1.3.6.1.2.1.15.3.1.15
+    oid_verified: true
+    type: counter
+    unit: transitions
+    description_zh: 会话进入 established 的累计次数。短时间内增加多次即会话抖动。
+    description_en: Times the session entered established; several increases in a short window mean a flapping session.
+    labels: [bgpPeerRemoteAddr, bgpPeerLocalAddr]
+    vendors: [huawei, h3c, cisco, juniper]
+    promql:
+      - desc_zh: 过去 15 分钟重新建立超过 2 次的会话（抖动）
+        desc_en: Sessions re-established more than twice in 15 minutes (flapping)
+        expr: increase(bgpPeerFsmEstablishedTransitions[15m]) > 2
+
+  - name: bgpPeerFsmEstablishedTime
+    oid: 1.3.6.1.2.1.15.3.1.16
+    oid_verified: true
+    type: gauge
+    unit: seconds
+    description_zh: 会话处于 established 的时长；会话不在 established 时表示离开 established 已多久。
+    description_en: Seconds in established, or since the session last left established.
+    labels: [bgpPeerRemoteAddr, bgpPeerLocalAddr]
+    vendors: [huawei, h3c, cisco, juniper]
+    promql:
+      - desc_zh: 1 小时内刚重建过的会话
+        desc_en: Sessions re-established within the last hour
+        expr: bgpPeerFsmEstablishedTime < 3600 and bgpPeerState == 6
+
+  - name: bgpLocalAs
+    oid: 1.3.6.1.2.1.15.2
+    oid_verified: true
+    type: gauge
+    unit: AS number
+    description_zh: 本端 AS 号。
+    description_en: Local AS number.
+    labels: []
+    vendors: [huawei, h3c, cisco, juniper]
+    promql: []

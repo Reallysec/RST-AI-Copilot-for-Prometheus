@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Anhui Reallysec Information Technology Ltd.
 # One-command installer for RST AI Copilot for Prometheus.
 #
 #   curl -fsSL https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/releases/latest/download/install.sh | sudo bash
@@ -10,8 +12,8 @@
 #          --download-only   verify and save the archive in the current directory, deploy nothing
 #                            (carry it to an air-gapped host and run deploy.sh there)
 #
-# Every edition is the same archive: without a license it runs as the Community Edition;
-# importing a license in Settings -> License unlocks Professional or Enterprise in place.
+# Both editions are the same archive: without a license it runs as the open source edition;
+# activating one on the License page unlocks the Enterprise features in place.
 # Every release is checked against its signed manifest (release-manifest.token, signed with
 # the Reallysec release key embedded below): the archive must match the signed sha256, or
 # nothing is installed. Without --version the newest signed release is installed (a release
@@ -47,7 +49,7 @@ COS_PREFIX="rst-ai-copilot-for-prometheus"
 GH_BASE="${RST_GITHUB_BASE:-https://github.com/$GH_REPO/releases}"
 GH_API="${RST_GITHUB_API:-https://api.github.com/repos/$GH_REPO/releases?per_page=10}"
 TOKEN="release-manifest.token"
-# Same as PRODUCT_ID in backend/license_state.py.
+# Same as PRODUCT_ID in backend/product.py.
 APP_ID="rst_prometheus_ai_copilot"
 # Release signing keys, public halves (same as in deploy/rst-update.sh and the gateway).
 # Releases up to OLD_KEY_UP_TO are signed with the old key, which is also the license
@@ -87,7 +89,7 @@ while [ $# -gt 0 ]; do
     --version) VERSION="${2#v}"; shift 2 ;;
     --dir)     DIR="${2:?}"; shift 2 ;;
     --mirror)  MIRROR="${2:?}"; shift 2 ;;
-    -h|--help) sed -n '2,19p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '4,21p' "$0" 2>/dev/null || true; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -272,5 +274,6 @@ cd "$DIR"
 rm -rf "$WORK"   # exec skips the EXIT trap
 # `bash ./deploy.sh`, not `./deploy.sh`: bundles 0.2.3 to 0.2.5 shipped deploy.sh without the
 # executable bit (git had it as 100644), so exec'ing it directly failed with Permission denied.
-exec bash ./deploy.sh </dev/tty
+# "Command line" in the console's update history; deploy.sh alone is an offline bundle.
+RST_DEPLOY_METHOD=cli exec bash ./deploy.sh </dev/tty
 }

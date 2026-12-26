@@ -1,0 +1,142 @@
+rule_files:
+  - ../network.rules.yml
+evaluation_interval: 1m
+
+tests:
+  # 收光功率过低：H3C（0.01 dBm 读数，阈值 0.1 µW）与 Cisco（entSensor dBm，阈值同编码）各一条越线；
+  # H3C 无光端口（-40 dBm，端口 down）不报，Cisco 偏低但未越线（-9.6 > -10.0）不报。
+  - interval: 1m
+    input_series:
+      - series: 'hh3cTransceiverCurRXPower{instance="agg-03",job="snmp",ifIndex="1",ifName="HGE1/0/1",ifAlias="uplink-to-core-01",site="dc1",role="aggregation",vendor="h3c",model="S6850-56HF"}'
+        values: '-1400x10'
+      - series: 'hh3cTransceiverRcvPwrLoWarn{instance="agg-03",job="snmp",ifIndex="1",ifName="HGE1/0/1",ifAlias="uplink-to-core-01",site="dc1",role="aggregation",vendor="h3c",model="S6850-56HF"}'
+        values: '447x10'
+      - series: 'hh3cTransceiverCurRXPower{instance="agg-03",job="snmp",ifIndex="2",ifName="HGE1/0/2",ifAlias="uplink-to-core-02",site="dc1",role="aggregation",vendor="h3c",model="S6850-56HF"}'
+        values: '-4000x10'
+      - series: 'hh3cTransceiverRcvPwrLoWarn{instance="agg-03",job="snmp",ifIndex="2",ifName="HGE1/0/2",ifAlias="uplink-to-core-02",site="dc1",role="aggregation",vendor="h3c",model="S6850-56HF"}'
+        values: '447x10'
+      - series: 'entSensorValue{instance="acc-01",job="snmp",entPhysicalIndex="1011",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '-125x10'
+      - series: 'entSensorPrecision{instance="acc-01",job="snmp",entPhysicalIndex="1011",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '1x10'
+      - series: 'entSensorValue{instance="acc-02",job="snmp",entPhysicalIndex="1011",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '-96x10'
+      - series: 'entSensorPrecision{instance="acc-02",job="snmp",entPhysicalIndex="1011",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '1x10'
+      # thresholds (both Cisco switches): 1 = high alarm (>=), 3 = low warning (<=), 4 = low alarm (<=)
+      - series: 'entSensorThresholdValue{instance="acc-01",job="snmp",entPhysicalIndex="1011",entSensorThresholdIndex="1",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '20x10'
+      - series: 'entSensorThresholdRelation{instance="acc-01",job="snmp",entPhysicalIndex="1011",entSensorThresholdIndex="1",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '4x10'
+      - series: 'entSensorThresholdValue{instance="acc-01",job="snmp",entPhysicalIndex="1011",entSensorThresholdIndex="3",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '-100x10'
+      - series: 'entSensorThresholdRelation{instance="acc-01",job="snmp",entPhysicalIndex="1011",entSensorThresholdIndex="3",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '2x10'
+      - series: 'entSensorThresholdValue{instance="acc-01",job="snmp",entPhysicalIndex="1011",entSensorThresholdIndex="4",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '-120x10'
+      - series: 'entSensorThresholdRelation{instance="acc-01",job="snmp",entPhysicalIndex="1011",entSensorThresholdIndex="4",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '2x10'
+      - series: 'entSensorThresholdValue{instance="acc-02",job="snmp",entPhysicalIndex="1011",entSensorThresholdIndex="3",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '-100x10'
+      - series: 'entSensorThresholdRelation{instance="acc-02",job="snmp",entPhysicalIndex="1011",entSensorThresholdIndex="3",entPhysicalName="Te1/1/49 Receive Power Sensor",site="dc1",role="access",vendor="cisco",model="C9300-48P"}'
+        values: '2x10'
+    promql_expr_test:
+      - expr: network:transceiver_rx_power_low_warn:dbm{instance="agg-03",port="HGE1/0/1"}
+        eval_time: 1m
+        exp_samples:
+          - labels: 'network:transceiver_rx_power_low_warn:dbm{instance="agg-03",port="HGE1/0/1",site="dc1",role="aggregation",vendor="h3c",model="S6850-56HF"}'
+            value: -13.496924768680636
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: NetworkTransceiverRxPowerLow
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: NetworkTransceiverRxPowerLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: transceiver
+              instance: agg-03
+              port: HGE1/0/1
+              site: dc1
+              role: aggregation
+              vendor: h3c
+              model: S6850-56HF
+            exp_annotations:
+              summary: 'Low receive optical power on agg-03 HGE1/0/1'
+              summary_zh: 'agg-03 端口 HGE1/0/1 收光功率过低'
+              description: 'Receive power of the optic in HGE1/0/1 on agg-03 is -14.00 dBm, below the device low-warning threshold for 5 minutes.'
+              description_zh: 'agg-03 端口 HGE1/0/1 的光模块收光功率 -14.00 dBm，低于设备预警下限已 5 分钟。'
+              runbook: runbooks/transceiver_rx_power_low.md
+          - exp_labels:
+              severity: warning
+              category: transceiver
+              instance: acc-01
+              port: Te1/1/49
+              site: dc1
+              role: access
+              vendor: cisco
+              model: C9300-48P
+            exp_annotations:
+              summary: 'Low receive optical power on acc-01 Te1/1/49'
+              summary_zh: 'acc-01 端口 Te1/1/49 收光功率过低'
+              description: 'Receive power of the optic in Te1/1/49 on acc-01 is -12.50 dBm, below the device low-warning threshold for 5 minutes.'
+              description_zh: 'acc-01 端口 Te1/1/49 的光模块收光功率 -12.50 dBm，低于设备预警下限已 5 分钟。'
+              runbook: runbooks/transceiver_rx_power_low.md
+
+  # BGP 会话中断：启用的会话 3 分钟不在 established 报；人为 stop 的不报。
+  - interval: 1m
+    input_series:
+      - series: 'bgpPeerState{instance="agg-03",job="snmp",bgpPeerRemoteAddr="10.255.6.1",bgpPeerLocalAddr="10.255.6.2"}'
+        values: '6 6 3 3 3 3 3 3'
+      - series: 'bgpPeerAdminStatus{instance="agg-03",job="snmp",bgpPeerRemoteAddr="10.255.6.1",bgpPeerLocalAddr="10.255.6.2"}'
+        values: '2x8'
+      - series: 'bgpPeerState{instance="agg-03",job="snmp",bgpPeerRemoteAddr="10.255.7.1",bgpPeerLocalAddr="10.255.7.2"}'
+        values: '1x8'
+      - series: 'bgpPeerAdminStatus{instance="agg-03",job="snmp",bgpPeerRemoteAddr="10.255.7.1",bgpPeerLocalAddr="10.255.7.2"}'
+        values: '1x8'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: NetworkBgpSessionDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: NetworkBgpSessionDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: routing
+              instance: agg-03
+              job: snmp
+              bgpPeerRemoteAddr: 10.255.6.1
+              bgpPeerLocalAddr: 10.255.6.2
+            exp_annotations:
+              summary: 'BGP session 10.255.6.2 -> 10.255.6.1 on agg-03 is down'
+              summary_zh: 'agg-03 到 10.255.6.1 的 BGP 会话中断'
+              description: 'BGP session from agg-03 (10.255.6.2) to 10.255.6.1 has not been established for more than 2 minutes (state 3).'
+              description_zh: 'agg-03（10.255.6.2）到 10.255.6.1 的 BGP 会话已超过 2 分钟未建立（状态 3）。'
+              runbook: runbooks/bgp_session_down.md
+
+  # BGP 会话抖动：15 分钟内重建 4 次报；稳定会话（只在开头重建过一次）不报。
+  - interval: 1m
+    input_series:
+      - series: 'bgpPeerFsmEstablishedTransitions{instance="core-01",job="snmp",bgpPeerRemoteAddr="10.255.6.2",bgpPeerLocalAddr="10.255.6.1"}'
+        values: '5 5 5 6 6 7 7 8 8 9 9 9 9 9 9 9'
+      - series: 'bgpPeerFsmEstablishedTransitions{instance="core-01",job="snmp",bgpPeerRemoteAddr="10.255.2.2",bgpPeerLocalAddr="10.255.2.1"}'
+        values: '3 4x15'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NetworkBgpSessionFlapping
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: routing
+              instance: core-01
+              job: snmp
+              bgpPeerRemoteAddr: 10.255.6.2
+              bgpPeerLocalAddr: 10.255.6.1
+            exp_annotations:
+              summary: 'BGP session 10.255.6.1 -> 10.255.6.2 on core-01 is flapping'
+              summary_zh: 'core-01 到 10.255.6.2 的 BGP 会话抖动'
+              description: 'BGP session from core-01 to 10.255.6.2 was re-established 4 times in 15 minutes.'
+              description_zh: 'core-01 到 10.255.6.2 的 BGP 会话 15 分钟内重建 4 次。'
+              runbook: runbooks/bgp_session_flapping.md

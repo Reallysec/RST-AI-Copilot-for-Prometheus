@@ -1,0 +1,36 @@
+# Dev Prometheus for docker-compose.yml.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+# Rule files the Copilot writes (alert-rules stream). Shared volume with the
+# gateway; reload with POST /-/reload (--web.enable-lifecycle is on).
+rule_files:
+  - /etc/prometheus/rules/copilot/*.yml
+
+# Network-lab scrape fragments (snmp_exporter / blackbox targets), mounted from
+# ./lab/prometheus. No matching files = nothing extra to scrape.
+scrape_config_files:
+  - /etc/prometheus/lab/scrape-*.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+  # Device inventory (network stream) as rst_* metrics; the network rule pack
+  # depends on them (interface policy, firewall session capacity, HA flag).
+  # With RST_METRICS_TOKEN set, add:  authorization: {credentials: <token>}
+  - job_name: rst-inventory
+    honor_labels: true
+    metrics_path: /metrics/inventory
+    scrape_interval: 60s
+    static_configs:
+      - targets: ["app:8000"]

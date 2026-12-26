@@ -1,0 +1,188 @@
+# 厂商识别表：设备台账用 sysObjectID（1.3.6.1.2.1.1.2.0）按「最长前缀匹配」识别厂商。
+# 必须最长前缀优先：早期 H3C（华为 3Com 时代）设备的 sysObjectID 在华为的 2011 下（1.3.6.1.4.1.2011.10）。
+# 字段：
+#   id                     厂商标识，同时是 target label vendor 的取值
+#   name_zh / name_en      展示名
+#   sysobjectid_prefixes   企业号前缀（1.3.6.1.4.1.<PEN>）。prefix_verified=true 表示企业号已按 IANA PEN 注册表核实
+#                          （有公开 MIB 的同时按 SMI 的 enterprises 节点核实）
+#   tier                   1=私有 MIB 完整覆盖（CPU/内存/温度/电源/风扇；防火墙加会话数、HA）
+#                          2=CPU/内存/温度，防火墙加会话数
+#                          0=兜底（只用通用 MIB）
+#   lab_confidence         lab（2026-10-05）对私有 MIB 来源的可信度评估：high / medium / low
+#   dictionaries           对应的指标字典文件（相对 metric_dictionary/）
+#   snmp_exporter_modules  按设备类型给出完整的 snmp_exporter 模块列表（与 lab/snmp_exporter/snmp.yml 的模块名一致）。
+#                          bgp（BGP4-MIB）对没有 BGP 会话的设备返回空表，放进 default 无副作用。
+#                          default 用于没有单独列出的设备类型。
+#   device_types           常见设备类型
+version: 2
+common_modules: [system, if_mib, lldp]   # 每台设备都采集；下面的列表已经包含
+vendors:
+  - id: huawei
+    name_zh: 华为
+    name_en: Huawei
+    sysobjectid_prefixes: ["1.3.6.1.4.1.2011"]
+    prefix_verified: true
+    tier: 1
+    lab_confidence: high
+    dictionaries: [huawei.yaml, if_mib.yaml, lldp_mib.yaml, bgp4_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, huawei, bgp]
+      firewall: [system, if_mib, lldp, huawei, huawei_usg]
+    device_types: [switch, router, firewall]
+
+  - id: h3c
+    name_zh: 新华三
+    name_en: H3C
+    sysobjectid_prefixes: ["1.3.6.1.4.1.25506", "1.3.6.1.4.1.2011.10"]
+    prefix_verified: true
+    tier: 1
+    lab_confidence: high
+    dictionaries: [h3c.yaml, if_mib.yaml, lldp_mib.yaml, bgp4_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, h3c, bgp]
+      firewall: [system, if_mib, lldp, h3c, h3c_fw]
+    device_types: [switch, router, firewall]
+
+  - id: cisco
+    name_zh: 思科
+    name_en: Cisco
+    sysobjectid_prefixes: ["1.3.6.1.4.1.9"]
+    prefix_verified: true
+    tier: 1
+    lab_confidence: high
+    dictionaries: [cisco.yaml, if_mib.yaml, lldp_mib.yaml, bgp4_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, cisco, bgp]
+      firewall: [system, if_mib, lldp, cisco_asa]   # ASA 用 cisco_asa 替代 cisco（ASA 不支持 ENVMON）
+    device_types: [switch, router, firewall]
+
+  - id: ruijie
+    name_zh: 锐捷
+    name_en: Ruijie
+    sysobjectid_prefixes: ["1.3.6.1.4.1.4881"]
+    prefix_verified: true
+    tier: 1
+    lab_confidence: high
+    dictionaries: [ruijie.yaml, if_mib.yaml, lldp_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, ruijie]
+    device_types: [switch, router]   # RG-WALL 防火墙暂不覆盖（无核实 OID）
+
+  - id: juniper
+    name_zh: 瞻博
+    name_en: Juniper
+    sysobjectid_prefixes: ["1.3.6.1.4.1.2636"]
+    prefix_verified: true
+    tier: 1
+    lab_confidence: high
+    dictionaries: [juniper.yaml, if_mib.yaml, lldp_mib.yaml, bgp4_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, juniper, bgp]
+      firewall: [system, if_mib, lldp, juniper, juniper_srx]
+    device_types: [switch, router, firewall]
+
+  - id: fortinet
+    name_zh: 飞塔
+    name_en: Fortinet (FortiGate)
+    sysobjectid_prefixes: ["1.3.6.1.4.1.12356"]
+    prefix_verified: true
+    tier: 1
+    lab_confidence: high
+    dictionaries: [fortinet.yaml, if_mib.yaml, lldp_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, fortigate]
+    device_types: [firewall]
+
+  - id: sangfor
+    name_zh: 深信服
+    name_en: Sangfor
+    sysobjectid_prefixes: ["1.3.6.1.4.1.35047"]
+    prefix_verified: true   # IANA PEN 35047 = Sangfor Technologies；无公开 MIB，私有对象仍待用户提供 MIB
+    tier: 1
+    lab_confidence: low   # 私有 OID 来自社区模板，公开 MIB 中不存在（2026-10-06 核对），待用户提供 AF 的 MIB；温度/风扇走 ENTITY-SENSOR，电源/HA 不覆盖（决策 D7）
+    dictionaries: [sangfor.yaml, if_mib.yaml, lldp_mib.yaml, host_resources_mib.yaml, entity_sensor_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, sangfor, hrDevice, hrStorage, entity_sensor]
+    device_types: [firewall]
+
+  - id: zte
+    name_zh: 中兴
+    name_en: ZTE
+    sysobjectid_prefixes: ["1.3.6.1.4.1.3902"]
+    prefix_verified: true
+    tier: 2
+    lab_confidence: medium
+    dictionaries: [zte.yaml, if_mib.yaml, lldp_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, zte]
+    device_types: [switch, router]
+
+  - id: maipu
+    name_zh: 迈普
+    name_en: Maipu
+    sysobjectid_prefixes: ["1.3.6.1.4.1.5651"]
+    prefix_verified: true   # IANA PEN 5651 = Maipu；MAIPU-SMI maipu ::= { enterprises 5651 }
+    tier: 2
+    lab_confidence: medium
+    dictionaries: [maipu.yaml, if_mib.yaml, lldp_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, maipu]
+    device_types: [switch, router]
+
+  - id: arista
+    name_zh: Arista
+    name_en: Arista
+    sysobjectid_prefixes: ["1.3.6.1.4.1.30065"]
+    prefix_verified: true
+    tier: 2
+    lab_confidence: high
+    dictionaries: [arista.yaml, host_resources_mib.yaml, entity_sensor_mib.yaml, if_mib.yaml, lldp_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, hrDevice, hrStorage, entity_sensor]
+    device_types: [switch]
+
+  - id: paloalto
+    name_zh: Palo Alto
+    name_en: Palo Alto Networks
+    sysobjectid_prefixes: ["1.3.6.1.4.1.25461"]
+    prefix_verified: true
+    tier: 2
+    lab_confidence: high
+    dictionaries: [paloalto.yaml, host_resources_mib.yaml, entity_sensor_mib.yaml, if_mib.yaml, lldp_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, paloalto, hrDevice, hrStorage, entity_sensor]
+    device_types: [firewall]
+
+  - id: hillstone
+    name_zh: 山石网科
+    name_en: Hillstone
+    sysobjectid_prefixes: ["1.3.6.1.4.1.28557"]
+    prefix_verified: true   # IANA PEN 28557 = Hillstone Networks；HILLSTONE-SMI hillstone(28557)
+    tier: 2
+    lab_confidence: high
+    dictionaries: [hillstone.yaml, if_mib.yaml, lldp_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, hillstone]
+    device_types: [firewall]
+
+  - id: checkpoint
+    name_zh: Check Point
+    name_en: Check Point
+    sysobjectid_prefixes: ["1.3.6.1.4.1.2620"]
+    prefix_verified: true
+    tier: 2
+    lab_confidence: high
+    dictionaries: [checkpoint.yaml, if_mib.yaml, lldp_mib.yaml]
+    snmp_exporter_modules:
+      default: [system, if_mib, lldp, checkpoint]
+    device_types: [firewall]
+
+# 兜底：未匹配到上面任何前缀的设备（lab 的 oob-01，net-snmp 企业号 8072）
+fallback:
+  id: generic
+  name_zh: 其他厂商
+  name_en: Other vendors
+  tier: 0
+  dictionaries: [if_mib.yaml, entity_mib.yaml, entity_sensor_mib.yaml, host_resources_mib.yaml, lldp_mib.yaml]
+  snmp_exporter_modules:
+    default: [system, if_mib, lldp, hrDevice, hrStorage, entity_sensor]

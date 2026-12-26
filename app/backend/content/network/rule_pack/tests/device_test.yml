@@ -1,0 +1,268 @@
+rule_files:
+  - ../network.rules.yml
+evaluation_interval: 1m
+
+tests:
+  # 设备不可达：ping 失败 2 分钟以上
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{instance="10.0.0.1",job="blackbox-icmp"}'
+        values: '1 1 0x10'
+      - series: 'probe_success{instance="10.0.0.2",job="blackbox-icmp"}'
+        values: '1x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: NetworkDeviceUnreachable
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: NetworkDeviceUnreachable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: reachability
+              instance: 10.0.0.1
+              job: blackbox-icmp
+            exp_annotations:
+              summary: 'Device 10.0.0.1 is unreachable'
+              summary_zh: '设备 10.0.0.1 不可达'
+              description: 'Probe blackbox-icmp to 10.0.0.1 has failed for more than 2 minutes.'
+              description_zh: 'blackbox-icmp 对 10.0.0.1 的探测已连续失败超过 2 分钟。'
+              runbook: runbooks/device_unreachable.md
+
+  # CPU：华为（单板取最高）、Cisco、FortiGate 高；Nexus 同时有 cpm 和 hrProcessorLoad 时取 cpm（低，不告警）；通用设备走 HOST-RESOURCES
+  - interval: 1m
+    input_series:
+      - series: 'hwEntityCpuUsage{instance="sw1",job="snmp",entPhysicalIndex="16842753",entPhysicalName="MPU Board 1",site="dc1",role="core",vendor="huawei"}'
+        values: '95x20'
+      - series: 'hwEntityCpuUsage{instance="sw1",job="snmp",entPhysicalIndex="16842754",entPhysicalName="LPU Board 2",site="dc1",role="core",vendor="huawei"}'
+        values: '20x20'
+      - series: 'cpmCPUTotal5minRev{instance="r1",job="snmp",cpmCPUTotalIndex="1",site="dc2",role="border",vendor="cisco"}'
+        values: '90x20'
+      - series: 'fgSysCpuUsage{instance="fw1",job="snmp",site="dc1",role="firewall",vendor="fortinet"}'
+        values: '99x20'
+      - series: 'cpmCPUTotal5minRev{instance="nx1",job="snmp",cpmCPUTotalIndex="1",site="dc1",role="aggregation",vendor="cisco"}'
+        values: '30x20'
+      - series: 'hrProcessorLoad{instance="nx1",job="snmp",hrDeviceIndex="1",site="dc1",role="aggregation",vendor="cisco"}'
+        values: '99x20'
+      - series: 'hrProcessorLoad{instance="gen1",job="snmp",hrDeviceIndex="196608",site="dc3",role="access",vendor="generic"}'
+        values: '88x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NetworkDeviceCpuHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, category: device, instance: sw1, site: dc1, role: core, vendor: huawei}
+            exp_annotations:
+              summary: 'High CPU on sw1'
+              summary_zh: 'sw1 CPU 利用率过高'
+              description: 'CPU usage on sw1 (huawei) is 95% (> 85% for 10m).'
+              description_zh: 'sw1（huawei）CPU 利用率 95%，持续 10 分钟超过 85%。'
+              runbook: runbooks/device_cpu_high.md
+          - exp_labels: {severity: warning, category: device, instance: r1, site: dc2, role: border, vendor: cisco}
+            exp_annotations:
+              summary: 'High CPU on r1'
+              summary_zh: 'r1 CPU 利用率过高'
+              description: 'CPU usage on r1 (cisco) is 90% (> 85% for 10m).'
+              description_zh: 'r1（cisco）CPU 利用率 90%，持续 10 分钟超过 85%。'
+              runbook: runbooks/device_cpu_high.md
+          - exp_labels: {severity: warning, category: device, instance: fw1, site: dc1, role: firewall, vendor: fortinet}
+            exp_annotations:
+              summary: 'High CPU on fw1'
+              summary_zh: 'fw1 CPU 利用率过高'
+              description: 'CPU usage on fw1 (fortinet) is 99% (> 85% for 10m).'
+              description_zh: 'fw1（fortinet）CPU 利用率 99%，持续 10 分钟超过 85%。'
+              runbook: runbooks/device_cpu_high.md
+          - exp_labels: {severity: warning, category: device, instance: gen1, site: dc3, role: access, vendor: generic}
+            exp_annotations:
+              summary: 'High CPU on gen1'
+              summary_zh: 'gen1 CPU 利用率过高'
+              description: 'CPU usage on gen1 (generic) is 88% (> 85% for 10m).'
+              description_zh: 'gen1（generic）CPU 利用率 88%，持续 10 分钟超过 85%。'
+              runbook: runbooks/device_cpu_high.md
+
+  # 内存：H3C 95%、Check Point 95%（active/total）、中兴 96%（MemUsed/MemSize 字节）、Cisco processor 池 50%（不告警）
+  - interval: 1m
+    input_series:
+      - series: 'hh3cEntityExtMemUsage{instance="sw2",job="snmp",hh3cEntityExtPhysicalIndex="2",entPhysicalName="Board 1",vendor="h3c"}'
+        values: '95x25'
+      - series: 'memActiveReal64{instance="cp1",job="snmp",vendor="checkpoint"}'
+        values: '95x25'
+      - series: 'memTotalReal64{instance="cp1",job="snmp",vendor="checkpoint"}'
+        values: '100x25'
+      - series: 'zxr10SystemMemUsed{instance="zx1",job="snmp",zxr10SystemUnitIndex="1",vendor="zte"}'
+        values: '1030792151x25'
+      - series: 'zxr10SystemMemSize{instance="zx1",job="snmp",zxr10SystemUnitIndex="1",vendor="zte"}'
+        values: '1073741824x25'
+      - series: 'ciscoMemoryPoolUsed{instance="r1",job="snmp",ciscoMemoryPoolType="1",ciscoMemoryPoolName="Processor",vendor="cisco"}'
+        values: '500x25'
+      - series: 'ciscoMemoryPoolFree{instance="r1",job="snmp",ciscoMemoryPoolType="1",ciscoMemoryPoolName="Processor",vendor="cisco"}'
+        values: '500x25'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NetworkDeviceMemoryHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, category: device, instance: sw2, vendor: h3c}
+            exp_annotations:
+              summary: 'High memory usage on sw2'
+              summary_zh: 'sw2 内存利用率过高'
+              description: 'Memory usage on sw2 (h3c) is 95% (> 90% for 15m).'
+              description_zh: 'sw2（h3c）内存利用率 95%，持续 15 分钟超过 90%。'
+              runbook: runbooks/device_memory_high.md
+          - exp_labels: {severity: warning, category: device, instance: cp1, vendor: checkpoint}
+            exp_annotations:
+              summary: 'High memory usage on cp1'
+              summary_zh: 'cp1 内存利用率过高'
+              description: 'Memory usage on cp1 (checkpoint) is 95% (> 90% for 15m).'
+              description_zh: 'cp1（checkpoint）内存利用率 95%，持续 15 分钟超过 90%。'
+              runbook: runbooks/device_memory_high.md
+          - exp_labels: {severity: warning, category: device, instance: zx1, vendor: zte}
+            exp_annotations:
+              summary: 'High memory usage on zx1'
+              summary_zh: 'zx1 内存利用率过高'
+              description: 'Memory usage on zx1 (zte) is 96% (> 90% for 15m).'
+              description_zh: 'zx1（zte）内存利用率 96%，持续 15 分钟超过 90%。'
+              runbook: runbooks/device_memory_high.md
+
+  # 温度：Cisco 80°C 告警；H3C 不支持的传感器返回 65535 必须被过滤；通用 ENTITY-SENSOR 读数 785 精度 1 = 78.5°C 告警
+  - interval: 1m
+    input_series:
+      - series: 'ciscoEnvMonTemperatureStatusValue{instance="r1",job="snmp",ciscoEnvMonTemperatureStatusIndex="1",ciscoEnvMonTemperatureStatusDescr="Inlet",vendor="cisco"}'
+        values: '80x15'
+      - series: 'hh3cEntityExtTemperature{instance="sw2",job="snmp",hh3cEntityExtPhysicalIndex="30",entPhysicalName="Fan 1",vendor="h3c"}'
+        values: '65535x15'
+      - series: 'hh3cEntityExtTemperature{instance="sw2",job="snmp",hh3cEntityExtPhysicalIndex="2",entPhysicalName="Board 1",vendor="h3c"}'
+        values: '45x15'
+      - series: 'entPhySensorValue{instance="ar1",job="snmp",entPhysicalIndex="100006001",entPhysicalName="Cpu temp sensor",vendor="arista"}'
+        values: '785x15'
+      - series: 'entPhySensorPrecision{instance="ar1",job="snmp",entPhysicalIndex="100006001",entPhysicalName="Cpu temp sensor",vendor="arista"}'
+        values: '1x15'
+      - series: 'entPhySensorType{instance="ar1",job="snmp",entPhysicalIndex="100006001",entPhysicalName="Cpu temp sensor",vendor="arista"}'
+        values: '8x15'
+      # FortiGate：CPU 芯片温度 85°C 低于 cpu_die 阈值 90 不告警；fw2 的芯片温度 95°C 告警
+      - series: 'fgHwSensorEntValue{instance="fw1",job="snmp",fgHwSensorEntIndex="1",fgHwSensorEntName="CPU ON-DIE Temperature",vendor="fortinet"}'
+        values: '85x15'
+      - series: 'fgHwSensorEntValue{instance="fw2",job="snmp",fgHwSensorEntIndex="1",fgHwSensorEntName="CPU ON-DIE Temperature",vendor="fortinet"}'
+        values: '95x15'
+      # FortiGate 的风扇转速读数（rpm）不能被当成温度
+      - series: 'fgHwSensorEntValue{instance="fw1",job="snmp",fgHwSensorEntIndex="2",fgHwSensorEntName="FAN1",vendor="fortinet"}'
+        values: '5600x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: NetworkDeviceTemperatureHigh
+        exp_alerts:
+          - exp_labels: {severity: warning, category: device, instance: r1, vendor: cisco, sensor_class: board}
+            exp_annotations:
+              summary: 'High temperature on r1 (board)'
+              summary_zh: 'r1 温度过高（board）'
+              description: 'Hottest board sensor on r1 (cisco) reads 80°C for 5m (thresholds - board 75°C, cpu_die 90°C).'
+              description_zh: 'r1（cisco）board 类传感器最高温度 80°C，已持续 5 分钟（阈值：board 75°C，cpu_die 90°C）。'
+              runbook: runbooks/device_temperature_high.md
+          - exp_labels: {severity: warning, category: device, instance: ar1, vendor: arista, sensor_class: board}
+            exp_annotations:
+              summary: 'High temperature on ar1 (board)'
+              summary_zh: 'ar1 温度过高（board）'
+              description: 'Hottest board sensor on ar1 (arista) reads 78°C for 5m (thresholds - board 75°C, cpu_die 90°C).'
+              description_zh: 'ar1（arista）board 类传感器最高温度 78°C，已持续 5 分钟（阈值：board 75°C，cpu_die 90°C）。'
+              runbook: runbooks/device_temperature_high.md
+          - exp_labels: {severity: warning, category: device, instance: fw2, vendor: fortinet, sensor_class: cpu_die}
+            exp_annotations:
+              summary: 'High temperature on fw2 (cpu_die)'
+              summary_zh: 'fw2 温度过高（cpu_die）'
+              description: 'Hottest cpu_die sensor on fw2 (fortinet) reads 95°C for 5m (thresholds - board 75°C, cpu_die 90°C).'
+              description_zh: 'fw2（fortinet）cpu_die 类传感器最高温度 95°C，已持续 5 分钟（阈值：board 75°C，cpu_die 90°C）。'
+              runbook: runbooks/device_temperature_high.md
+
+  # 风扇：华为异常、Juniper 风扇 down、锐捷 existnopower(2)、Cisco 空槽（notPresent）不告警；深信服走 ENTITY-SENSOR 兜底
+  - interval: 1m
+    input_series:
+      - series: 'entPhySensorOperStatus{instance="af1",job="snmp",entPhysicalIndex="12",entPhysicalName="FAN 2",vendor="sangfor"}'
+        values: '3x10'
+      - series: 'entPhySensorType{instance="af1",job="snmp",entPhysicalIndex="12",entPhysicalName="FAN 2",vendor="sangfor"}'
+        values: '10x10'
+      # 温度传感器 nonoperational 不算风扇故障
+      - series: 'entPhySensorOperStatus{instance="af1",job="snmp",entPhysicalIndex="10",entPhysicalName="TEMP 1",vendor="sangfor"}'
+        values: '3x10'
+      - series: 'entPhySensorType{instance="af1",job="snmp",entPhysicalIndex="10",entPhysicalName="TEMP 1",vendor="sangfor"}'
+        values: '8x10'
+      - series: 'hwEntityFanState{instance="sw1",job="snmp",hwEntityFanSlot="0",hwEntityFanSn="1"}'
+        values: '2x10'
+      - series: 'jnxOperatingState{instance="mx1",job="snmp",jnxOperatingContentsIndex="4",jnxOperatingL1Index="1",jnxOperatingL2Index="2",jnxOperatingL3Index="0",jnxOperatingDescr="Fan Tray 0 Fan 2"}'
+        values: '6x10'
+      - series: 'ciscoEnvMonFanState{instance="r1",job="snmp",ciscoEnvMonFanStatusIndex="2",ciscoEnvMonFanStatusDescr="Fan 2"}'
+        values: '5x10'
+      - series: 'ruijieSystemFanStatus{instance="rg1",job="snmp",ruijieSystemFanStatusDeviceIndex="1",ruijieSystemFanStatusFanIndex="1",ruijieSystemFanStatusIndex="2"}'
+        values: '2x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NetworkDeviceFanFailure
+        exp_alerts:
+          - exp_labels: {severity: critical, category: hardware, instance: sw1, job: snmp, hwEntityFanSlot: "0", hwEntityFanSn: "1"}
+            exp_annotations:
+              summary: 'Fan failure on sw1'
+              summary_zh: 'sw1 风扇故障'
+              description: 'A fan on sw1 reports a fault (state 2).'
+              description_zh: 'sw1 有风扇上报故障（状态值 2）。'
+              runbook: runbooks/device_fan_failure.md
+          - exp_labels: {severity: critical, category: hardware, instance: mx1, job: snmp, jnxOperatingContentsIndex: "4", jnxOperatingL1Index: "1", jnxOperatingL2Index: "2", jnxOperatingL3Index: "0", jnxOperatingDescr: Fan Tray 0 Fan 2}
+            exp_annotations:
+              summary: 'Fan failure on mx1'
+              summary_zh: 'mx1 风扇故障'
+              description: 'A fan on mx1 reports a fault (state 6).'
+              description_zh: 'mx1 有风扇上报故障（状态值 6）。'
+              runbook: runbooks/device_fan_failure.md
+          - exp_labels: {severity: critical, category: hardware, instance: af1, job: snmp, entPhysicalIndex: "12", entPhysicalName: FAN 2, vendor: sangfor}
+            exp_annotations:
+              summary: 'Fan failure on af1'
+              summary_zh: 'af1 风扇故障'
+              description: 'A fan on af1 reports a fault (state 3).'
+              description_zh: 'af1 有风扇上报故障（状态值 3）。'
+              runbook: runbooks/device_fan_failure.md
+          - exp_labels: {severity: critical, category: hardware, instance: rg1, job: snmp, ruijieSystemFanStatusDeviceIndex: "1", ruijieSystemFanStatusFanIndex: "1", ruijieSystemFanStatusIndex: "2"}
+            exp_annotations:
+              summary: 'Fan failure on rg1'
+              summary_zh: 'rg1 风扇故障'
+              description: 'A fan on rg1 reports a fault (state 2).'
+              description_zh: 'rg1 有风扇上报故障（状态值 2）。'
+              runbook: runbooks/device_fan_failure.md
+
+  # 电源：H3C psuError(51) 告警；华为正常供电(1)、ASA 电源 on(2) 和管理关闭(3)、山石 unsupport(5) 不告警；ASA failed(8)、山石 fail(3) 告警
+  - interval: 1m
+    input_series:
+      - series: 'hh3cEntityExtErrorStatus{instance="sw2",job="snmp",hh3cEntityExtPhysicalIndex="40",entPhysicalName="Power 2"}'
+        values: '51x10'
+      - series: 'hwEntityPwrState{instance="sw1",job="snmp",hwEntityPwrSlot="0",hwEntityPwrSn="1"}'
+        values: '1x10'
+      - series: 'cefcFRUPowerOperStatus{instance="asa1",job="snmp",entPhysicalIndex="21",entPhysicalName="PWR 1"}'
+        values: '2x10'
+      - series: 'cefcFRUPowerOperStatus{instance="asa1",job="snmp",entPhysicalIndex="22",entPhysicalName="PWR 2"}'
+        values: '3x10'
+      - series: 'cefcFRUPowerOperStatus{instance="asa2",job="snmp",entPhysicalIndex="22",entPhysicalName="PWR 2"}'
+        values: '8x10'
+      - series: 'hillstonePowerStatus{instance="hs1",job="snmp",hillstonePowerIndex="1"}'
+        values: '5x10'
+      - series: 'hillstonePowerStatus{instance="hs1",job="snmp",hillstonePowerIndex="2"}'
+        values: '3x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NetworkDevicePowerSupplyFailure
+        exp_alerts:
+          - exp_labels: {severity: critical, category: hardware, instance: asa2, job: snmp, entPhysicalIndex: "22", entPhysicalName: PWR 2}
+            exp_annotations:
+              summary: 'Power supply failure on asa2'
+              summary_zh: 'asa2 电源故障'
+              description: 'A power supply on asa2 reports a fault (state 8).'
+              description_zh: 'asa2 有电源模块上报故障（状态值 8）。'
+              runbook: runbooks/device_power_failure.md
+          - exp_labels: {severity: critical, category: hardware, instance: sw2, job: snmp, hh3cEntityExtPhysicalIndex: "40", entPhysicalName: Power 2}
+            exp_annotations:
+              summary: 'Power supply failure on sw2'
+              summary_zh: 'sw2 电源故障'
+              description: 'A power supply on sw2 reports a fault (state 51).'
+              description_zh: 'sw2 有电源模块上报故障（状态值 51）。'
+              runbook: runbooks/device_power_failure.md
+          - exp_labels: {severity: critical, category: hardware, instance: hs1, job: snmp, hillstonePowerIndex: "2"}
+            exp_annotations:
+              summary: 'Power supply failure on hs1'
+              summary_zh: 'hs1 电源故障'
+              description: 'A power supply on hs1 reports a fault (state 3).'
+              description_zh: 'hs1 有电源模块上报故障（状态值 3）。'
+              runbook: runbooks/device_power_failure.md

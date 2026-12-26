@@ -1,0 +1,148 @@
+# Fortinet FortiGate：FORTINET-FORTIGATE-MIB（系统资源、会话、硬件传感器、HA）。
+# 命名依据：snmp_exporter generator 默认命名推导（指标名 = MIB 对象名）。默认 generator.yml 无此模块，需与 lab 对齐。
+# OID 来自 Fortinet 公开 MIB，可信度较高。
+source: FORTINET-FORTIGATE-MIB
+snmp_exporter_modules: [fortigate]
+naming_basis: generator_default_inferred
+needs_lab_alignment: false
+lab_confidence: high
+vendors: [fortinet]
+tier: 1
+applies_to: FortiGate 全系列（FortiOS 6.x/7.x）
+common_labels:
+  fgHwSensorEntIndex: 硬件传感器索引 / hardware sensor index
+  fgHwSensorEntName: 传感器名（lookup），如 "CPU ON-DIE Temperature"、"FAN1"、"PS1 Status" / sensor name via lookup
+  fgHaStatsIndex: HA 集群成员索引 / HA member index
+
+metrics:
+  - name: fgSysCpuUsage
+    oid: 1.3.6.1.4.1.12356.101.4.1.3
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 整机 CPU 利用率（0~100）。
+    description_en: System CPU usage (0..100).
+    labels: []
+    vendors: [fortinet]
+    promql:
+      - desc_zh: CPU 最高的 5 台 FortiGate
+        desc_en: Top 5 FortiGates by CPU
+        expr: topk(5, fgSysCpuUsage)
+
+  - name: fgSysMemUsage
+    oid: 1.3.6.1.4.1.12356.101.4.1.4
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 内存利用率（0~100）。超过约 88% 时 FortiOS 进入 conserve mode，会停止 UTM 检查或丢弃新会话。
+    description_en: Memory usage (0..100). Above ~88% FortiOS enters conserve mode and may drop new sessions.
+    labels: []
+    vendors: [fortinet]
+    promql:
+      - desc_zh: 内存超过 80% 的 FortiGate（接近 conserve mode）
+        desc_en: FortiGates above 80% memory (near conserve mode)
+        expr: fgSysMemUsage > 80
+
+  - name: fgSysSesCount
+    oid: 1.3.6.1.4.1.12356.101.4.1.8
+    oid_verified: true
+    type: gauge
+    unit: sessions
+    description_zh: 当前 IPv4 会话数。
+    description_en: Current IPv4 sessions.
+    labels: []
+    vendors: [fortinet]
+    promql:
+      - desc_zh: 所有 FortiGate 的会话数
+        desc_en: Sessions on every FortiGate
+        expr: fgSysSesCount
+      - desc_zh: 会话占容量比例
+        desc_en: Session usage vs capacity
+        expr: fgSysSesCount / on(instance) rst_firewall_session_capacity
+
+  - name: fgSysSesRate1
+    oid: 1.3.6.1.4.1.12356.101.4.1.11
+    oid_verified: true
+    type: gauge
+    unit: sessions_per_second
+    description_zh: 过去 1 分钟平均每秒新建会话数。
+    description_en: New sessions per second, 1-minute average.
+    labels: []
+    vendors: [fortinet]
+    promql: []
+
+  - name: fgHwSensorEntAlarmStatus
+    oid: 1.3.6.1.4.1.12356.101.4.3.2.1.4
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {0: "false", 1: "true"}
+    description_zh: 硬件传感器是否告警（1=告警）。温度、风扇、电源都在这张表里，按 fgHwSensorEntName 区分。仅硬件机型有，VM 版没有。
+    description_en: Hardware sensor alarm (1=alarm). Temperature, fan and PSU sensors share the table; tell them apart by name. Not on VMs.
+    labels: [fgHwSensorEntIndex, fgHwSensorEntName]
+    vendors: [fortinet]
+    promql:
+      - desc_zh: 风扇告警
+        desc_en: Fan alarms
+        expr: fgHwSensorEntAlarmStatus{fgHwSensorEntName=~"(?i).*fan.*"} == 1
+      - desc_zh: 电源告警
+        desc_en: PSU alarms
+        expr: fgHwSensorEntAlarmStatus{fgHwSensorEntName=~"(?i).*(ps[0-9u]|power).*"} == 1
+      - desc_zh: 温度告警
+        desc_en: Temperature alarms
+        expr: fgHwSensorEntAlarmStatus{fgHwSensorEntName=~"(?i).*temp.*"} == 1
+
+  - name: fgHwSensorEntValue
+    oid: 1.3.6.1.4.1.12356.101.4.3.2.1.3
+    oid_verified: true
+    type: gauge
+    unit: mixed (温度 °C / 风扇 rpm / 电压 V)
+    description_zh: 传感器读数。MIB 中是字符串类型，lab 的 generator 需要用 regex_extracts 转成数值，指标名可能变为 fgHwSensorEntValue 或带后缀，需对齐。
+    description_en: Sensor reading. A DisplayString in the MIB; the generator needs regex_extracts to make it numeric, so the name may differ.
+    labels: [fgHwSensorEntIndex, fgHwSensorEntName]
+    vendors: [fortinet]
+    promql:
+      - desc_zh: 每台 FortiGate 最高温度
+        desc_en: Hottest temperature sensor per FortiGate
+        expr: max by (instance) (fgHwSensorEntValue{fgHwSensorEntName=~"(?i).*temp.*"})
+
+  - name: fgHaSystemMode
+    oid: 1.3.6.1.4.1.12356.101.13.1.1
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: standalone, 2: activeActive, 3: activePassive}
+    description_zh: HA 模式。1=单机，用于把单机设备从 HA 告警里排除。
+    description_en: HA mode; 1=standalone, used to exclude standalone units from HA alerts.
+    labels: []
+    vendors: [fortinet]
+    promql:
+      - desc_zh: 配置了 HA 的 FortiGate
+        desc_en: FortiGates configured for HA
+        expr: fgHaSystemMode > 1
+
+  - name: fgHaStatsSyncStatus
+    oid: 1.3.6.1.4.1.12356.101.13.2.1.1.12
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {0: unsynchronized, 1: synchronized}
+    description_zh: HA 成员配置同步状态，0=未同步。长时间未同步时主备切换后配置会不一致。
+    description_en: HA member config sync; 0=unsynchronized. Prolonged desync means inconsistent config after failover.
+    labels: [fgHaStatsIndex]
+    vendors: [fortinet]
+    promql:
+      - desc_zh: HA 未同步的成员
+        desc_en: HA members out of sync
+        expr: fgHaStatsSyncStatus == 0
+
+  - name: fgHaStatsCpuUsage
+    oid: 1.3.6.1.4.1.12356.101.13.2.1.1.3
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: HA 各成员 CPU 利用率（从主设备上采集即可看到所有成员）。
+    description_en: Per-member CPU usage, visible from the primary.
+    labels: [fgHaStatsIndex]
+    vendors: [fortinet]
+    promql: []

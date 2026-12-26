@@ -1,0 +1,33 @@
+RST AI Copilot for Prometheus
+Copyright (c) 2026-present Anhui Reallysec Information Technology Ltd.
+
+The open source core of RST AI Copilot for Prometheus is licensed under the GNU
+Affero General Public License, version 3 only (SPDX: AGPL-3.0-only). See
+LICENSE. Its source is published at
+https://github.com/reallysec/RST-AI-Copilot-for-Prometheus.
+
+The Enterprise modules (compiled into /app/backend/ee of the official image)
+are not part of the open source core. They are licensed only under the
+Commercial License Agreement in LICENSE-COMMERCIAL.md (SPDX:
+LicenseRef-Reallysec-Commercial). That agreement also lets holders of a paid
+license use the core without the AGPL's obligations. Contact:
+info@reallysec.com.
+
+Contributions are accepted under the Contributor License Agreement (CLA.md in
+the source repository), which allows Reallysec to offer them under both
+licenses.
+
+"RST", "Reallysec", "斯普朗克" and the product logos are trademarks of Reallysec.
+Neither license grants rights to use them; see TRADEMARKS.md in the source
+repository.
+
+Prometheus® is a registered trademark of The Linux Foundation in the United States
+and/or other countries. Grafana and other names may be trademarks of their respective
+owners. This product is independent and is not affiliated with, endorsed by, or sponsored
+by The Linux Foundation or the Prometheus project.
+
+This product includes third-party software, including user interface components
+derived from shadcn/ui (MIT License, Copyright (c) 2023 shadcn) and components
+from ReUI (https://reui.io). Files under app/frontend/src/components/ui and
+reui carry no SPDX header of ours because they come from those projects,
+some of them modified. Notices and licenses are in THIRD-PARTY-NOTICES.md.

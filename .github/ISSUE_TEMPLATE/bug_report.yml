@@ -43,7 +43,7 @@ body:
     attributes:
       label: Version
       description: The `GATEWAY_IMAGE_TAG` value in `.env`, or the tag shown by `docker compose images gateway`.
-      placeholder: "0.2.9"
+      placeholder: "0.3.0"
     validations:
       required: true
 
@@ -52,8 +52,7 @@ body:
     attributes:
       label: Edition
       options:
-        - Community
-        - Professional
+        - Open source
         - Enterprise
         - Trial
     validations:

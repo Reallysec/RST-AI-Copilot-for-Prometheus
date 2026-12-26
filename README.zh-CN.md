@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/product-mark.svg" width="96" height="96" alt="RST AI Copilot for Prometheus">
+  <img src="app/frontend/public/product-mark.svg" width="96" height="96" alt="RST AI Copilot for Prometheus">
 </p>
 
 <h1 align="center">RST AI Copilot for Prometheus</h1>
@@ -8,7 +8,7 @@
   <b>用自然语言管你的网络监控。</b><br>
   接在已有 Prometheus® / Alertmanager / Grafana 上的私有化网络运维 AI 副驾：<br>
   交换机、路由器、防火墙的指标查询、告警分诊与根因调查、告警规则生成、日报周报。<br>
-  只读查询、可离线部署，每一次模型调用都有审计。
+  开源、只读查询、可离线部署，每一次模型调用都有审计。
 </p>
 
 <p align="center">
@@ -36,7 +36,14 @@
 需要一台 Linux 主机（Docker Engine 24+、Compose v2），能访问你的 Prometheus 和 Alertmanager（Grafana 可选），
 以及一个给运维人员用的域名或 IP。建议配一个 OpenAI 兼容的大模型端点；不配也能用，查询退回关键词生成并标为低可信度（[完整要求](https://reallysec.com/docs/prometheus-ai-copilot/install/requirements)）。
 
-拿到交付包后：
+一条命令安装：
+
+```bash
+curl -fsSL https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/releases/latest/download/install.sh | sudo bash
+```
+
+脚本下载最新安装包，校验、解压后运行 `deploy.sh`，不需要账号、注册或激活。也可以自己从
+[Releases](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/releases) 下载安装包：
 
 ```bash
 sha256sum -c RST-AI-Copilot-for-Prometheus-<版本>.tar.gz.sha256
@@ -50,20 +57,30 @@ cd RST-AI-Copilot-for-Prometheus-<版本> && bash ./deploy.sh
 
 升级、回滚、备份、单点登录和 `.env` 的全部配置项见[安装文档](https://reallysec.com/docs/prometheus-ai-copilot/install/deploy)。
 
+想从源码构建镜像，而不是安装官方包：
+
+```bash
+docker build --build-arg BACKEND_STAGE=backend-plain -t rst-copilot .
+```
+
 ## 功能
+
+除标注「企业版」的几项外，下面全部开源，不限用户、设备、查询、告警和模型调用次数。大模型用你自己的。
 
 - **智能查询**：自然语言生成 PromQL，执行前在 Prometheus 上校验，校验失败自动修正；多轮追问，结果出时序图和表格。
 - **指标字典与知识库**：标准 MIB 和厂商私有 MIB 的指标说明；运行手册知识库（pgvector 检索）供调查引用。
 - **实时告警与静默**：读取 Alertmanager 的告警，跳转 Grafana；创建、撤销静默，全部写审计。
-- **告警分诊与根因调查**：批量分诊，按设备、接口聚合；agentic 调查用实时指标逐步取证，给出结论和处置建议。
+- **告警分诊与根因调查**：批量分诊，按设备、接口聚合，附降噪建议；调查做一轮取证，给出结论和处置建议。
+  「企业版」：AI 多轮自主调查、事件报告。
 - **告警规则**：手写或由 AI 生成规则，审批 → 写回 Copilot 自己的规则文件 → Prometheus 热加载 → 可回滚。
-- **网络运维专项**：设备台账（含接口 `ifAlias`）、网络运行态势、监控覆盖基线、容量预测、Prometheus / Alertmanager 自检。
-- **报表**：网络运维日报、周报：告警概况、利用率 TOP 链路、错包 / 丢包、设备可用率、容量风险、AI 调查结论摘要；
-  历史归档、定时生成、导出。
+- **网络运维专项**：设备台账（含接口 `ifAlias`）、网络运行态势、监控覆盖基线、Prometheus / Alertmanager 自检。「企业版」：容量预测。
+- **报表**：网络运维日报、周报：告警概况、利用率 TOP 链路、错包 / 丢包、设备可用率、当前利用率、AI 调查结论摘要；
+  历史归档、导出。「企业版」：定时生成、报表里的容量预测。
 - **通知**：飞书、钉钉、企业微信、邮件、Webhook。**只投递 AI 产出**（调查结论、日报周报），不做告警路由；
   告警的分组、抑制和通知仍由你的 Alertmanager 负责，避免重复告警。
-- **隐私与审计**：标签脱敏三档（云端 / 私有 / 本地模型）、审计事件、可选审计外发。
-- **登录与权限**：本地账户（`admin` 管理员 / `operator` 运维工程师 / `viewer` 只读，三档角色），可选 OIDC 单点登录（Keycloak，可接 LDAP / AD）。
+- **隐私与审计**：标签脱敏三档（云端 / 私有 / 本地模型）、审计事件。「企业版」：审计转发。
+- **登录与权限**：本地账户（`admin` 管理员 / `operator` 运维工程师 / `viewer` 只读，三档角色）。
+  「企业版」：OIDC 单点登录（Okta、Microsoft Entra ID、Google Workspace、Keycloak，可接 LDAP / AD）。
 
 <table>
   <tr>
@@ -72,18 +89,24 @@ cd RST-AI-Copilot-for-Prometheus-<版本> && bash ./deploy.sh
   </tr>
 </table>
 
-## 版本
+## 企业版
 
-同一个交付包：不导入许可为免费的社区版（1 个用户），在「产品激活」页（`/v2/license`）激活许可后原地解锁专业版或企业版，
-不用重装，数据和主机指纹保留。
+适合想让 AI 多做一些工作，或需要接入公司现有体系的团队：
 
-- **社区版**（免费）：智能查询、实时告警与静默、标签脱敏、指标字典、知识库、设备台账、监控覆盖、网络运行态势、
-  手写告警规则及审批 / 写回 / 回滚、本地审计、通知配置、在线更新。
-- **专业版**（按用户数）：批量告警分诊、agentic 告警调查与故障报告、AI 生成告警规则、Prometheus / Alertmanager 自检、
-  容量预测、告警降噪和运营报表。
-- **企业版**：OIDC 单点登录、审计外发、多模型故障转移、离线许可激活和更多节点。
+| | 开源版 | 企业版 |
+|---|:---:|:---:|
+| [功能](#功能)一节中未标注「企业版」的全部内容 | ✅ | ✅ |
+| **自主调查**：AI 多轮检索取证 | — | ✅ |
+| **事件报告**、**定时报表**、**容量预测** | — | ✅ |
+| **单点登录**（OIDC）、**审计转发**到 SIEM、**多模型自动切换** | — | ✅ |
+| **离线激活许可证**、多个节点 | — | ✅ |
+| 授权 | AGPL-3.0 | 商业许可，无 AGPL 义务 |
 
-试用为 14 天企业版全功能、单节点。付费功能在社区版里照样可见，点击时提示升级。详见[版本说明](https://reallysec.com/docs/prometheus-ai-copilot/editions)。
+官方安装包里已经带有编译后的企业版模块，默认锁定。管理员在「产品激活」页激活许可证后原地解锁，不用重装，也不用迁移
+数据。[申请 14 天试用](https://console.reallysec.com) · [版本对比](EDITIONS.zh-CN.md)
+
+**我们承诺：**已经开源的功能不会移进企业版；开源版不限制用户、设备、查询、告警和模型调用次数。
+[承诺全文](EDITIONS.zh-CN.md#开源承诺)
 
 <table>
   <tr>
@@ -102,8 +125,9 @@ cd RST-AI-Copilot-for-Prometheus-<版本> && bash ./deploy.sh
   <img src=".github/assets/arch.zh.svg" alt="架构" width="92%">
 </p>
 
-- 入站只有运维人员浏览器的 443。出站：大模型端点、你的 Prometheus / Alertmanager、你配置的通知渠道、
-  `license.reallysec.com`（离线许可时不需要）。Grafana 只用于生成浏览器跳转链接，网关不调它的 API。
+- 入站只有运维人员浏览器的 443。出站：大模型端点、你的 Prometheus / Alertmanager、你配置的通知渠道，
+  以及每天到 GitHub 查一次新版本（`RST_UPDATE_CHECK=0` 可关闭）。只有在线激活的企业版许可证才会连接
+  `license.reallysec.com`。Grafana 只用于生成浏览器跳转链接，网关不调它的 API。
 - 发给模型之前，标签里的 IP、主机名、用户名按脱敏档处理；本地模型档不出网。
 
 ## 支持的版本
@@ -125,10 +149,18 @@ cd RST-AI-Copilot-for-Prometheus-<版本> && bash ./deploy.sh
 - [发版说明](docs/RELEASE-NOTES.md)
 - [第三方组件声明](THIRD-PARTY-NOTICES.md)
 
+## 支持
+
+- **新版本和安全修复**：在本仓库选 Watch › Custom，勾选 Releases 和 Security alerts。
+- **问题和 Bug**：提交 [issue](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/issues)。
+- **安全漏洞**：不要公开提 issue，请按[安全策略](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/security/policy)报告。
+- **参与贡献**：见[贡献指南](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/blob/main/CONTRIBUTING.md)。
+
 ## 许可
 
-RST AI Copilot for Prometheus 是专有软件，以编译后的容器镜像交付，依据《最终用户许可协议》（`docs/EULA.md`）使用。
-「RST」「Reallysec」「斯普朗克」和产品标识是版权人的商标。
+本仓库的代码以 [GNU AGPL-3.0](LICENSE)（AGPL-3.0-only）授权。官方安装包里的企业版模块不是开源软件，适用
+[商业许可](LICENSE-COMMERCIAL.md)；付费客户还可以依据该许可使用核心部分，不承担 AGPL 义务。
+「RST」「Reallysec」「斯普朗克」和产品标识是[商标](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/blob/main/TRADEMARKS.md)。
 
 ## 商标
 

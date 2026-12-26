@@ -1,0 +1,145 @@
+# 山石网科（Hillstone，第二档：CPU、内存、温度、会话数；另有风扇、电源、HA）。HILLSTONE-SYSTEM-MIB。
+# 2026-10-06 按 LibreNMS HILLSTONE-*-MIB 核实 OID/类型/枚举。指标名沿用内容包名字，真实对象名见 mib_object。
+# MIB 未写内存单位，KB 沿用社区读法（使用率是比值，不受影响）。注意：内存只有 total/used（KB），没有百分比对象。
+source: HILLSTONE-SYSTEM-MIB
+snmp_exporter_modules: [hillstone]
+naming_basis: generator_default_inferred
+needs_lab_alignment: false
+lab_confidence: high
+vendors: [hillstone]
+tier: 2
+applies_to: SG-6000 系列防火墙（StoneOS）
+common_labels: {}
+
+metrics:
+  - name: hillstoneSysCpuUtil
+    oid: 1.3.6.1.4.1.28557.2.2.1.3
+    mib_object: HILLSTONE-SYSTEM-MIB::sysCPU
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: CPU 利用率。
+    description_en: CPU usage.
+    labels: []
+    vendors: [hillstone]
+    promql:
+      - desc_zh: 山石防火墙 CPU
+        desc_en: Hillstone firewall CPU
+        expr: hillstoneSysCpuUtil
+
+  - name: hillstoneSysMemTotal
+    oid: 1.3.6.1.4.1.28557.2.2.1.4
+    mib_object: HILLSTONE-SYSTEM-MIB::sysTotalMemory
+    oid_verified: true
+    type: gauge
+    unit: kilobytes
+    description_zh: 内存总量（KB）。
+    description_en: Total memory in KB.
+    labels: []
+    vendors: [hillstone]
+    promql: []
+
+  - name: hillstoneSysMemUsed
+    oid: 1.3.6.1.4.1.28557.2.2.1.5
+    mib_object: HILLSTONE-SYSTEM-MIB::sysCurMemory
+    oid_verified: true
+    type: gauge
+    unit: kilobytes
+    description_zh: 已用内存（KB）。使用率需要自己除以总量。
+    description_en: Used memory in KB; divide by total for a percentage.
+    labels: []
+    vendors: [hillstone]
+    promql:
+      - desc_zh: 山石防火墙内存使用率（百分比）
+        desc_en: Hillstone memory usage percent
+        expr: 100 * hillstoneSysMemUsed / hillstoneSysMemTotal
+
+  - name: hillstoneSysTemperature
+    oid: 1.3.6.1.4.1.28557.2.28.1.2.1.3
+    mib_object: HILLSTONE-TEMPERATURE-MIB::hillstoneTemperatureValue
+    oid_verified: true
+    type: gauge
+    unit: celsius
+    description_zh: 温度传感器读数。
+    description_en: Temperature sensor reading.
+    labels: [hillstoneTemperatureIndex]
+    vendors: [hillstone]
+    promql:
+      - desc_zh: 山石防火墙最高温度
+        desc_en: Hottest sensor per Hillstone firewall
+        expr: max by (instance) (hillstoneSysTemperature)
+
+  - name: hillstoneFanStatus
+    oid: 1.3.6.1.4.1.28557.2.26.1.2.1.5
+    mib_object: HILLSTONE-FAN-MIB::hillstoneFanState
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {0: fine, 1: absent, 2: warning, 3: fail, 4: fail-or-nopower}
+    description_zh: 风扇状态，0=正常，1=不在位，2/3/4 为故障。
+    description_en: Fan status; 0=fine, 1=absent, 2/3/4 = fault.
+    labels: [hillstoneFanIndex]
+    vendors: [hillstone]
+    promql:
+      - desc_zh: 故障风扇
+        desc_en: Faulty fans
+        expr: hillstoneFanStatus >= 2
+
+  - name: hillstonePowerStatus
+    oid: 1.3.6.1.4.1.28557.2.27.1.2.1.3
+    mib_object: HILLSTONE-POWER-MIB::hillstonePowerState
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {0: fine, 1: absent, 2: warning, 3: fail, 4: fail-or-nopower, 5: unsupport}
+    description_zh: 电源状态，0=正常，1=不在位，2/3/4 为故障。
+    description_en: PSU status; 0=fine, 1=absent, 2/3/4 = fault.
+    labels: [hillstonePowerIndex]
+    vendors: [hillstone]
+    promql:
+      - desc_zh: 故障电源
+        desc_en: Faulty PSUs
+        expr: hillstonePowerStatus >= 2
+
+  - name: hillstoneSysSessionCount
+    oid: 1.3.6.1.4.1.28557.2.2.1.7
+    mib_object: HILLSTONE-SYSTEM-MIB::sysCurSession
+    oid_verified: true
+    type: gauge
+    unit: sessions
+    description_zh: 当前会话数。
+    description_en: Current sessions.
+    labels: []
+    vendors: [hillstone]
+    promql:
+      - desc_zh: 山石防火墙会话使用率（设备自带上限）
+        desc_en: Hillstone session usage vs device max
+        expr: hillstoneSysSessionCount / hillstoneSysSessionMax
+
+  - name: hillstoneSysSessionMax
+    oid: 1.3.6.1.4.1.28557.2.2.1.6
+    mib_object: HILLSTONE-SYSTEM-MIB::sysTotalSession
+    oid_verified: true
+    type: gauge
+    unit: sessions
+    description_zh: 会话容量（设备上报），作为会话使用率分母。
+    description_en: Session capacity reported by the device.
+    labels: []
+    vendors: [hillstone]
+    promql: []
+
+  - name: hillstoneSysHAStatus
+    oid: 1.3.6.1.4.1.28557.2.2.1.8
+    mib_object: HILLSTONE-SYSTEM-MIB::sysHAStatus
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {0: none, 1: init, 2: hello, 3: backup, 4: master, 5: slave, 6: AA-mode}
+    description_zh: HA 状态，0=未配置，4=主，5=备。值变化说明发生了主备切换。
+    description_en: HA state; 0=none, 4=master, 5=slave. A change means failover.
+    labels: []
+    vendors: [hillstone]
+    promql:
+      - desc_zh: 过去 1 小时 HA 状态有变化
+        desc_en: HA state changed in the last hour
+        expr: changes(hillstoneSysHAStatus[1h]) > 0

@@ -1,0 +1,148 @@
+# Juniper：JUNIPER-MIB jnxOperatingTable（CPU、内存、温度、部件状态含风扇/电源）、SRX 会话（JUNIPER-SRX5000-SPU-MONITORING-MIB）、
+# RE 主备切换次数（jnxRedundancyTable）。
+# 不覆盖：SRX 机箱集群（chassis cluster）状态和切换——只有 trap，无法轮询。
+# 命名：snmp_exporter generator 默认规则，与官方 juniper 模块一致。已与 lab（2026-10-05）核对。
+source: [JUNIPER-MIB, JUNIPER-SRX5000-SPU-MONITORING-MIB]
+snmp_exporter_modules: [juniper, juniper_srx]   # juniper_srx 只给 SRX
+naming_basis: generator_default_inferred
+needs_lab_alignment: false
+lab_confidence: high
+vendors: [juniper]
+tier: 1
+applies_to: MX/PTX 路由器、EX/QFX 交换机、SRX 防火墙（Junos）
+common_labels:
+  jnxOperatingContentsIndex: 部件类型索引。常见：2=电源，4=风扇，7=FPC，9=Routing Engine（随平台略有差异）/ container index - 2=PSU, 4=fan, 7=FPC, 9=RE (platform dependent)
+  jnxOperatingL1Index: 槽位 / slot
+  jnxOperatingL2Index: 子槽位 / sub-slot
+  jnxOperatingL3Index: 子子槽位 / sub-sub-slot
+  jnxOperatingDescr: 部件描述（lookup），如 "Routing Engine 0"、"Fan Tray 0 Fan 1"、"PEM 0" / component description via lookup
+
+metrics:
+  - name: jnxOperatingCPU
+    oid: 1.3.6.1.4.1.2636.3.1.13.1.8
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 部件 CPU 利用率。看路由引擎（RE）的 CPU 用 jnxOperatingDescr 过滤 "Routing Engine"。
+    description_en: Component CPU usage; filter jnxOperatingDescr for "Routing Engine" to get RE CPU.
+    labels: [jnxOperatingContentsIndex, jnxOperatingL1Index, jnxOperatingL2Index, jnxOperatingL3Index, jnxOperatingDescr]
+    vendors: [juniper]
+    promql:
+      - desc_zh: 路由引擎 CPU
+        desc_en: Routing Engine CPU
+        expr: jnxOperatingCPU{jnxOperatingDescr=~"(?i)routing engine.*"}
+      - desc_zh: 每台 Juniper 设备最高 CPU
+        desc_en: Max CPU per Juniper device
+        expr: max by (instance) (jnxOperatingCPU)
+
+  - name: jnxOperatingBuffer
+    oid: 1.3.6.1.4.1.2636.3.1.13.1.11
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 部件内存（缓冲区）利用率，RE 上即系统内存使用率。
+    description_en: Component memory (buffer) usage; on the RE this is system memory usage.
+    labels: [jnxOperatingContentsIndex, jnxOperatingL1Index, jnxOperatingL2Index, jnxOperatingL3Index, jnxOperatingDescr]
+    vendors: [juniper]
+    promql:
+      - desc_zh: 路由引擎内存使用率
+        desc_en: Routing Engine memory usage
+        expr: jnxOperatingBuffer{jnxOperatingDescr=~"(?i)routing engine.*"}
+
+  - name: jnxOperatingTemp
+    oid: 1.3.6.1.4.1.2636.3.1.13.1.7
+    oid_verified: true
+    type: gauge
+    unit: celsius
+    description_zh: 部件温度（摄氏度），不带传感器的部件为 0。
+    description_en: Component temperature in Celsius; 0 when no sensor.
+    labels: [jnxOperatingContentsIndex, jnxOperatingL1Index, jnxOperatingL2Index, jnxOperatingL3Index, jnxOperatingDescr]
+    vendors: [juniper]
+    promql:
+      - desc_zh: 每台设备最高温度
+        desc_en: Hottest component per device
+        expr: max by (instance) (jnxOperatingTemp)
+
+  - name: jnxOperatingState
+    oid: 1.3.6.1.4.1.2636.3.1.13.1.6
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: unknown, 2: running, 3: ready, 4: reset, 5: runningAtFullSpeed, 6: down, 7: standby}
+    description_zh: 部件运行状态。风扇（ContentsIndex=4）为 6=down 即故障，5=全速运转通常意味着另一个风扇坏了或过热；电源（ContentsIndex=2）为 6=down 即故障。
+    description_en: Component state. Fan (contents 4) 6=down is a failure, 5=full speed usually means another fan failed or overheating; PSU (contents 2) 6=down is a failure.
+    labels: [jnxOperatingContentsIndex, jnxOperatingL1Index, jnxOperatingL2Index, jnxOperatingL3Index, jnxOperatingDescr]
+    vendors: [juniper]
+    promql:
+      - desc_zh: 故障风扇
+        desc_en: Failed fans
+        expr: jnxOperatingState{jnxOperatingContentsIndex="4"} == 6
+      - desc_zh: 故障电源
+        desc_en: Failed PSUs
+        expr: jnxOperatingState{jnxOperatingContentsIndex="2"} == 6
+    notes_zh: ContentsIndex 与部件类型的对应随平台变化（如 SRX 分支机型），以 lab/真机 jnxContentsDescr 为准。
+    notes_en: The contents-index mapping varies by platform; verify with jnxContentsDescr.
+
+  - name: jnxJsSPUMonitoringCurrentFlowSession
+    oid: 1.3.6.1.4.1.2636.3.39.1.12.1.1.1.6
+    oid_verified: true
+    type: gauge
+    unit: sessions
+    description_zh: SRX 每个 SPU 当前流会话数，整机需 sum。
+    description_en: Current flow sessions per SRX SPU; sum for the device.
+    labels: [jnxJsSPUMonitoringIndex]
+    vendors: [juniper]
+    promql:
+      - desc_zh: SRX 会话使用率（设备自带上限）
+        desc_en: SRX session usage vs device max
+        expr: sum by (instance) (jnxJsSPUMonitoringCurrentFlowSession) / sum by (instance) (jnxJsSPUMonitoringMaxFlowSession)
+
+  - name: jnxJsSPUMonitoringMaxFlowSession
+    oid: 1.3.6.1.4.1.2636.3.39.1.12.1.1.1.7
+    oid_verified: true
+    type: gauge
+    unit: sessions
+    description_zh: SRX 每个 SPU 的最大流会话数（设备上限，可直接做容量分母）。
+    description_en: Max flow sessions per SPU (device limit, usable as capacity).
+    labels: [jnxJsSPUMonitoringIndex]
+    vendors: [juniper]
+    promql: []
+
+  - name: jnxJsSPUMonitoringCPUUsage
+    oid: 1.3.6.1.4.1.2636.3.39.1.12.1.1.1.4
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: SRX 数据面 SPU CPU 利用率（与 RE 控制面 CPU 不同）。
+    description_en: SRX data-plane SPU CPU usage (separate from RE control-plane CPU).
+    labels: [jnxJsSPUMonitoringIndex]
+    vendors: [juniper]
+    promql: []
+
+  - name: jnxJsSPUMonitoringCurrentTotalSession
+    oid: 1.3.6.1.4.1.2636.3.39.1.12.1.2
+    oid_verified: true
+    type: gauge
+    unit: sessions
+    description_zh: SRX 所有 SPU 的当前会话总数（标量，等于各 SPU 之和）。
+    description_en: Current sessions across all SRX SPUs (scalar; equals the per-SPU sum).
+    labels: []
+    vendors: [juniper]
+    promql:
+      - desc_zh: SRX 当前会话总数
+        desc_en: Total SRX sessions
+        expr: jnxJsSPUMonitoringCurrentTotalSession
+
+  - name: jnxRedundancySwitchoverCount
+    oid: 1.3.6.1.4.1.2636.3.1.14.1.8
+    oid_verified: true
+    type: counter
+    unit: switchovers
+    description_zh: 路由引擎（RE）主备切换次数（JUNIPER-MIB jnxRedundancyTable），MX/EX 双主控时有意义。这是单台设备内部 RE 的切换，不是 SRX 机箱集群（两台设备）的主备切换；SRX 集群状态和切换次数只能通过 trap 获得，无法轮询，内容包不覆盖。
+    description_en: Routing Engine mastership switchovers inside one chassis (dual-RE MX/EX). Not SRX chassis-cluster failover, which is trap-only and not covered.
+    labels: [jnxRedundancyContentsIndex, jnxRedundancyL1Index, jnxRedundancyL2Index, jnxRedundancyL3Index]
+    vendors: [juniper]
+    promql:
+      - desc_zh: 过去 1 天 RE 切换过的设备
+        desc_en: Devices with RE switchover in the last day
+        expr: increase(jnxRedundancySwitchoverCount[1d]) > 0

@@ -1,0 +1,94 @@
+# RST network lab: simulated Huawei/H3C/Cisco/... devices + SNMP/blackbox exporters.
+#
+# Standalone (from repo root):
+#   docker compose -f lab/docker-compose.lab.yml up -d --build
+# On top of the main stack (paths need LAB_DIR because compose resolves them
+# against the FIRST -f file's directory):
+#   LAB_DIR=./lab docker compose -f docker-compose.yml -f lab/docker-compose.lab.yml up -d --build
+#
+# No top-level `name:` on purpose: it would rename the main project when overlaid.
+
+services:
+  # snmpsim + data generator in one container: labgen.py rewrites the .snmprec
+  # files every tick (counters grow, scenarios apply) and supervises snmpsim.
+  # Every device name is a network alias, so `core-01:1161` (SNMP) and
+  # `ping core-01` (blackbox icmp) both resolve here.
+  lab-snmpsim:
+    build: ${LAB_DIR:-.}/sim
+    image: rst-lab-snmpsim:dev
+    command: ["python", "labgen.py", "run"]
+    environment:
+      LAB_SEED: ${LAB_SEED:-20261005}
+      LAB_TICK_SECONDS: ${LAB_TICK_SECONDS:-5}
+      LAB_SATURATION_HOURS: ${LAB_SATURATION_HOURS:-4}
+      LAB_SATURATION_FAST_MINUTES: ${LAB_SATURATION_FAST_MINUTES:-15}
+      LAB_OPTIC_MINUTES: ${LAB_OPTIC_MINUTES:-48}
+    volumes:
+      - lab-state:/state
+      - lab-data:/data
+    stop_grace_period: 5s
+    restart: unless-stopped
+    networks:
+      default:
+        aliases: [wan-01, core-01, core-02, fw-01, fw-02, fw-03, fw-04, fw-05, fw-06, fw-07, fw-08, fw-09, fw-10,
+                  agg-01, agg-02, agg-03, agg-04, agg-05, agg-06, acc-01, acc-02, acc-03, acc-05,
+                  acc-06, acc-07, acc-08, acc-09, acc-10, oob-01]
+
+  # acc-04 answers from its own container so the `unreachable` scenario can take
+  # it off the network entirely (scenario.sh stops/starts this service).
+  lab-acc-04:
+    image: rst-lab-snmpsim:dev
+    command: ["python", "labgen.py", "serve"]
+    volumes:
+      - lab-data:/data:ro
+    depends_on: [lab-snmpsim]
+    stop_grace_period: 2s
+    restart: unless-stopped
+    networks:
+      default:
+        aliases: [acc-04]
+
+  lab-snmp-exporter:
+    image: prom/snmp-exporter:v0.29.0
+    command: ["--config.file=/etc/snmp_exporter/lab/snmp.yml"]
+    volumes:
+      - ${LAB_DIR:-.}/snmp_exporter:/etc/snmp_exporter/lab:ro
+    restart: unless-stopped
+
+  lab-blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    command: ["--config.file=/etc/blackbox_exporter/lab/blackbox.yml"]
+    volumes:
+      - ${LAB_DIR:-.}/blackbox:/etc/blackbox_exporter/lab:ro
+    sysctls:
+      net.ipv4.ping_group_range: "0 2147483647"  # unprivileged ICMP for the nobody user
+    restart: unless-stopped
+
+  # Lab-only Prometheus/Alertmanager so the lab runs without the main stack.
+  # The main stack's Prometheus can instead load lab/prometheus/scrape-*.yml
+  # via `scrape_config_files` (see lab/README.md).
+  lab-prometheus:
+    image: prom/prometheus:v2.53.0  # >= 2.43 needed for scrape_config_files
+    command:
+      - --config.file=/etc/prometheus/lab/prometheus.yml
+      - --storage.tsdb.retention.time=${LAB_RETENTION:-15d}  # > the 9 days lab/backfill writes
+      - --web.enable-lifecycle
+    volumes:
+      - ${LAB_DIR:-.}/prometheus:/etc/prometheus/lab:ro
+      - ${LAB_DIR:-.}/../app/backend/content/network/rule_pack:/etc/prometheus/network-rules:ro
+      - lab-prometheus-data:/prometheus
+    ports: ["${LAB_BIND:-127.0.0.1}:${LAB_PROMETHEUS_PORT:-19090}:9090"]
+    restart: unless-stopped
+
+  lab-alertmanager:
+    image: prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/alertmanager/lab/alertmanager.yml"]
+    volumes:
+      - ${LAB_DIR:-.}/alertmanager:/etc/alertmanager/lab:ro
+    ports: ["${LAB_BIND:-127.0.0.1}:${LAB_ALERTMANAGER_PORT:-19093}:9093"]
+    restart: unless-stopped
+
+volumes:
+  lab-state:
+  lab-data:
+  lab-prometheus-data:

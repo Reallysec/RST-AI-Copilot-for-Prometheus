@@ -1,0 +1,28 @@
+# Sangfor AF placeholder module (NOT generated: Sangfor publishes no public MIB).
+# OIDs come from a community template and are UNVERIFIED. Load next to snmp.yml:
+#   snmp_exporter --config.file=snmp.yml --config.file=sangfor.snmp.yml
+# Once you export the AF MIB (System > Download MIB), replace this file with a generator module (README.md).
+modules:
+  sangfor:
+    walk:
+      - "1.3.6.1.4.1.35047.1.3"
+      - "1.3.6.1.4.1.35047.1.13.5"
+      - "1.3.6.1.4.1.35047.1.27.1"
+      - "1.3.6.1.4.1.35047.1.27.2"
+    metrics:
+      - name: "sfSysCpuUsage"
+        oid: "1.3.6.1.4.1.35047.1.3"
+        type: "gauge"
+        help: "CPU usage percent (Sangfor AF, unverified) - 1.3.6.1.4.1.35047.1.3"
+      - name: "sfSysMemUsage"
+        oid: "1.3.6.1.4.1.35047.1.13.5"
+        type: "gauge"
+        help: "Memory usage percent (unverified) - 1.3.6.1.4.1.35047.1.13.5"
+      - name: "sfSessionCount"
+        oid: "1.3.6.1.4.1.35047.1.27.1"
+        type: "gauge"
+        help: "Current sessions (unverified) - 1.3.6.1.4.1.35047.1.27.1"
+      - name: "sfSessionMax"
+        oid: "1.3.6.1.4.1.35047.1.27.2"
+        type: "gauge"
+        help: "Session capacity (unverified) - 1.3.6.1.4.1.35047.1.27.2"

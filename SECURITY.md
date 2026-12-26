@@ -20,7 +20,7 @@ issue:
 
 - Type of issue (for example, injection, authentication bypass, information
   disclosure, server-side request forgery)
-- Affected version and edition (Community, Professional, or Enterprise)
+- Affected version and edition (open source or Enterprise)
 - Deployment method (delivery bundle, Docker Compose, other) and any special
   configuration required to reproduce the issue
 - Step-by-step instructions to reproduce the issue
@@ -45,13 +45,9 @@ before disclosing the issue publicly.
 
 ## Supported Versions
 
-Security fixes are provided for the latest minor release. Users of earlier
-versions should upgrade to receive fixes.
-
-| Version | Supported |
-|---|---|
-| 1.2.x | :white_check_mark: |
-| < 1.2 | :x: |
+Security fixes are provided for the latest minor release, listed first on the
+[releases page](https://github.com/reallysec/RST-AI-Copilot-for-Prometheus/releases).
+Users of earlier versions should upgrade to receive fixes.
 
 ## Preferred Languages
 
@@ -71,5 +67,4 @@ We prefer all communications to be in English or Chinese.
 
 我们将在 3 个工作日内确认收到报告，10 个工作日内给出初步评估，并在修复过程中保持沟通；
 除非您希望匿名，我们会在发版说明中致谢。我们遵循协调披露原则，请在报告之日起 90 天内
-（或修复发布前，以较早者为准）不要公开披露该问题。安全修复仅针对最新次版本（当前为
-1.2.x）提供。沟通语言可使用中文或英文。
+（或修复发布前，以较早者为准）不要公开披露该问题。安全修复仅针对最新次版本提供。沟通语言可使用中文或英文。

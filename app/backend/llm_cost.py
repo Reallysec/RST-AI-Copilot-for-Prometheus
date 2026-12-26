@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Anhui Reallysec Information Technology Ltd.
+"""哪些路由会花掉一次 LLM 调用 —— 在路由那儿声明，不再靠两张手工枚举表。
+
+（这个文件里没有路由。原来叫 `llm_routes.py`，跟 `llm_router.py`（多厂商故障
+切换）只差一个字母，而且名字说的是它没有的东西 —— 它是一张「谁花钱」的登记表，
+限流桶从这里读。）
+
+以前限流桶是 `rate_limit._BUCKET_SPEC` 里的一张手工枚举表，要人记得同步，结果就是
+`/api/investigate-alert/stream`、`/api/explain-result`、`/api/reports/generate`、
+`/api/kb/search` 四条都没有桶 —— 加一条会调 LLM 的路由时，忘记登记
+不会让任何东西变红。
+
+现在改成在路由定义处标注：
+
+    llm_post = llm_cost.marker(app)
+
+    @llm_post("/api/execute", rpm_env="RST_RATELIMIT_EXECUTE", rpm=30.0)
+    async def execute(...): ...
+
+`marker()` 对 FastAPI 的 `app` 和 `APIRouter` 一样用，注册完就转交给
+`target.post(path, **kw)`，路由行为一个字没变。限流那边惰性读这里，
+`tests/test_llm_route_marks.py` 盯着「登记的路径都真实存在」和
+「会调 LLM 的路由都登记了」。
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+# path → {"rpm": float | None, "rpm_env": str | None}
+_REGISTRY: dict[str, dict[str, Any]] = {}
+
+
+def mark(
+    path: str,
+    *,
+    rpm: float | None = None,
+    rpm_env: str | None = None,
+) -> None:
+    """登记一条会调 LLM 的路由。
+
+    rpm     默认限流（次/分）。None = 不限流，只有确定廉价的路由才这么写。
+    rpm_env 覆盖这个默认值的环境变量名。
+    """
+    _REGISTRY[path] = {"rpm": rpm, "rpm_env": rpm_env}
+
+
+def marker(target: Any) -> Callable[..., Any]:
+    """返回一个替代 `target.post` 的装饰器工厂，顺手登记这条路由。"""
+
+    def llm_post(
+        path: str,
+        *,
+        rpm: float | None = None,
+        rpm_env: str | None = None,
+        **kw: Any,
+    ) -> Callable[..., Any]:
+        mark(path, rpm=rpm, rpm_env=rpm_env)
+        return target.post(path, **kw)
+
+    return llm_post
+
+
+def rate_limits() -> dict[str, tuple[str, float]]:
+    """path → (env var, 默认 req/min)（rate_limit 用）。"""
+    return {
+        p: (spec["rpm_env"] or "", float(spec["rpm"]))
+        for p, spec in _REGISTRY.items()
+        if spec["rpm"] is not None
+    }
+
+
+def registered() -> dict[str, dict[str, Any]]:
+    return dict(_REGISTRY)

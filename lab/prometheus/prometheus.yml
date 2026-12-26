@@ -1,0 +1,26 @@
+# Lab-only Prometheus. Scrape jobs live in scrape-*.yml so the main stack's
+# Prometheus can load the very same files via scrape_config_files.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    env: lab
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["lab-alertmanager:9093"]
+
+# Content-pack rule pack (mounted read-only from app/backend/content/network/rule_pack)
+# plus a lab-only stand-in for the inventory's rst_* series.
+rule_files:
+  - /etc/prometheus/network-rules/network.rules.yml
+  - /etc/prometheus/lab/inventory-stub.rules.yml
+
+scrape_config_files:
+  - /etc/prometheus/lab/scrape-*.yml
+
+scrape_configs:
+  - job_name: lab-exporters
+    static_configs:
+      - targets: ["lab-snmp-exporter:9116", "lab-blackbox:9115", "localhost:9090", "lab-alertmanager:9093"]

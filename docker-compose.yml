@@ -1,0 +1,159 @@
+# Local / dev stack: PostgreSQL (pgvector) + Prometheus + Alertmanager + Grafana
+# + the gateway, in one network.
+#
+#   1. cp .env.example .env   &&  fill in LLM_API_KEY / LLM_MODEL
+#   2. docker compose up -d --build
+#   3. open http://localhost:18765/v2/
+#
+# Backend on the host instead (uvicorn --reload)? Start only the dependencies:
+#   docker compose up -d postgres prometheus alertmanager grafana
+# and point the host process at the localhost ports below, e.g.
+#   RST_DB_URL=postgresql://rst:rst@localhost:15433/rst
+#   PROMETHEUS_URL=http://localhost:29090  ALERTMANAGER_URL=http://localhost:29093
+#   GRAFANA_URL=http://localhost:23000
+#
+# Simulated network devices (snmpsim + snmp_exporter + blackbox) live in the
+# lab stack and are layered on top:
+#   LAB_DIR=./lab docker compose -f docker-compose.yml -f lab/docker-compose.lab.yml \
+#     up -d lab-snmpsim lab-snmp-exporter lab-blackbox postgres prometheus alertmanager grafana app
+# (LAB_DIR is required: compose resolves relative paths from the FIRST -f file,
+# and the lab file uses ${LAB_DIR:-.}/sim etc. Or put LAB_DIR=./lab in .env.)
+# Scrape jobs: snmp, blackbox-icmp/tcp/http; instance = device name.
+# Prometheus here already loads lab/prometheus/scrape-*.yml (see
+# deploy/dev/prometheus/prometheus.yml); without the lab files it just has
+# nothing extra to scrape.
+#
+# All host ports bind to 127.0.0.1 and sit above the Windows dynamic-port range
+# (1024–15000), where Docker Desktop's winnat reserves rotating blocks.
+
+services:
+  postgres:
+    # pgvector: the knowledge base stores embeddings here (migration
+    # core/001_extensions.sql enables the extension).
+    image: pgvector/pgvector:pg16
+    container_name: rst-prom-copilot-postgres
+    environment:
+      - POSTGRES_USER=${RST_DB_USER:-rst}
+      - POSTGRES_PASSWORD=${RST_DB_PASSWORD:-rst}
+      - POSTGRES_DB=${RST_DB_NAME:-rst}
+    ports:
+      # Also what `RST_TEST_PG_URL=postgresql://rst:rst@localhost:15433/rst`
+      # points the store tests at. Local only: default credentials.
+      - "127.0.0.1:15433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${RST_DB_USER:-rst}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  prometheus:
+    # >= 2.43 for scrape_config_files (lab scrape fragments).
+    image: prom/prometheus:v2.53.0
+    container_name: rst-prom-copilot-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      # POST /-/reload: the alert-rules flow hot-reloads after writing rules.
+      - --web.enable-lifecycle
+    ports:
+      - "127.0.0.1:29090:9090"
+    volumes:
+      - ./deploy/dev/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Mount point for the network-lab stream's scrape fragments.
+      - ./lab/prometheus:/etc/prometheus/lab:ro
+      # Rule files the Copilot writes (shared with the gateway, below).
+      - prom_rules:/etc/prometheus/rules/copilot
+      - prom_data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: rst-prom-copilot-alertmanager
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "127.0.0.1:29093:9093"
+    volumes:
+      - ./deploy/dev/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - am_data:/alertmanager
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: rst-prom-copilot-grafana
+    environment:
+      # Dev only: anonymous viewers so Explore deep links open without a login.
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - "127.0.0.1:23000:3000"
+    volumes:
+      # Provisions the Prometheus data source with uid "prometheus"
+      # (GRAFANA_DATASOURCE_UID default).
+      - ./deploy/dev/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rst-ai-copilot-for-prometheus-gateway:${GATEWAY_IMAGE_TAG:-dev}
+    container_name: rst-prom-copilot-app
+    environment:
+      - RST_DB_URL=postgresql://${RST_DB_USER:-rst}:${RST_DB_PASSWORD:-rst}@postgres:5432/${RST_DB_NAME:-rst}
+      - PROMETHEUS_URL=http://prometheus:9090
+      - ALERTMANAGER_URL=http://alertmanager:9093
+      # The browser follows Grafana links, so this is the host-side address.
+      - GRAFANA_URL=${GRAFANA_PUBLIC_URL:-http://localhost:23000}
+      - GRAFANA_DATASOURCE_UID=prometheus
+      # Where the Copilot writes its own rule files; Prometheus reads the same
+      # volume at /etc/prometheus/rules/copilot.
+      - RST_PROM_RULES_DIR=/app/state/prom-rules
+      # ─── LLM provider (optional, D25) — set in the root .env file or in Settings ───
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_MODEL=${LLM_MODEL:-}
+      - APP_VERSION=${APP_VERSION:-${GATEWAY_IMAGE_TAG:-dev}}
+      # Local/demo stack reached over the port mapping (a non-loopback source
+      # inside the container): allow the documented default password here.
+      # Do NOT copy this into a customer deployment.
+      - RST_ALLOW_DEFAULT_PASSWORD=${RST_ALLOW_DEFAULT_PASSWORD:-1}
+      - RST_LICENSE_PUBLIC_KEY_PATH=/app/keys/license_public.pem
+      - RST_SETTINGS_FILE=/app/state/settings.yml
+      - RST_SECRET_KEY_FILE=/app/state/.rst_secret_key
+    # Everything else documented in .env.example comes in wholesale; only the
+    # prod file lists keys one by one (test_compose_env_passthrough.py).
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      # Loopback only: this stack accepts the factory password
+      # (RST_ALLOW_DEFAULT_PASSWORD=1), so 0.0.0.0 would let anyone on the LAN
+      # sign in as admin with the published password (2026-12-22 audit).
+      - "127.0.0.1:18765:8000"
+    volumes:
+      - gateway_state:/app/state
+      - prom_rules:/app/state/prom-rules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      prometheus:
+        condition: service_healthy
+
+volumes:
+  pg_data:
+  prom_data:
+  prom_rules:
+  am_data:
+  grafana_data:
+  gateway_state:

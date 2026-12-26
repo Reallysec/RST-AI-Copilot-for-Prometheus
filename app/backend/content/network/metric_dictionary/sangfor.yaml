@@ -1,0 +1,92 @@
+# 深信服（Sangfor）AF 下一代防火墙。
+# 深信服没有公开的厂商 MIB。下面 4 个私有对象的 OID 来自社区模板，lab（2026-10-05）按这些 OID 实现，**可信度低**，
+# 需要真机 snmpwalk 核实。2026-10-06 核对：LibreNMS / Cisco 公开 MIB 集里没有深信服 MIB，
+# 这 4 个 OID 无法核实，保持原样不猜；待用户从 AF「系统设置 → 下载 MIB 库」导出 MIB 后再核对。
+# 温度、风扇、电源、HA 没有任何已知 OID，不建私有指标，统一走兜底：
+#   温度/风扇 → ENTITY-SENSOR-MIB（entity_sensor_mib.yaml，模块 entity_sensor）
+#   CPU/内存兜底 → HOST-RESOURCES-MIB（host_resources_mib.yaml，模块 hrDevice / hrStorage）
+#   电源、HA → 不覆盖（见 README「已知覆盖缺口」）
+# 规则包里的记录规则和风扇告警会自动走兜底分支，不需要单独的深信服规则。
+source: SANGFOR 私有 MIB（社区模板，未核实）
+snmp_exporter_modules: [sangfor, hrDevice, hrStorage, entity_sensor]
+naming_basis: placeholder
+needs_lab_alignment: false
+lab_confidence: low
+vendors: [sangfor]
+tier: 1
+applies_to: AF 系列防火墙
+common_labels: {}
+
+metrics:
+  - name: sfSysCpuUsage
+    oid: 1.3.6.1.4.1.35047.1.3
+    oid_verified: false
+    type: gauge
+    unit: percent
+    description_zh: 整机 CPU 利用率（OID 未核实）。兜底写法：avg by (instance) (hrProcessorLoad{vendor="sangfor"})。
+    description_en: System CPU usage (OID unverified). Fallback - avg by (instance) (hrProcessorLoad{vendor="sangfor"}).
+    labels: []
+    vendors: [sangfor]
+    promql:
+      - desc_zh: 深信服防火墙 CPU 最高的 5 台
+        desc_en: Top 5 Sangfor firewalls by CPU
+        expr: topk(5, sfSysCpuUsage)
+      - desc_zh: 兜底写法（HOST-RESOURCES）
+        desc_en: Fallback via HOST-RESOURCES
+        expr: topk(5, avg by (instance) (hrProcessorLoad{vendor="sangfor"}))
+
+  - name: sfSysMemUsage
+    oid: 1.3.6.1.4.1.35047.1.13.5
+    oid_verified: false
+    type: gauge
+    unit: percent
+    description_zh: 内存利用率（OID 未核实）。兜底：hrStorageUsed / hrStorageSize（Physical memory）。
+    description_en: Memory usage (OID unverified). Fallback - hrStorageUsed / hrStorageSize for physical memory.
+    labels: []
+    vendors: [sangfor]
+    promql:
+      - desc_zh: 兜底写法（HOST-RESOURCES）
+        desc_en: Fallback via HOST-RESOURCES
+        expr: 100 * hrStorageUsed{vendor="sangfor", hrStorageDescr=~"(?i).*(physical memory|ram).*"} / hrStorageSize{vendor="sangfor", hrStorageDescr=~"(?i).*(physical memory|ram).*"}
+
+  - name: sfSessionCount
+    oid: 1.3.6.1.4.1.35047.1.27.1
+    oid_verified: false
+    type: gauge
+    unit: sessions
+    description_zh: 当前并发会话数（OID 未核实）。
+    description_en: Current concurrent sessions (OID unverified).
+    labels: []
+    vendors: [sangfor]
+    promql:
+      - desc_zh: 深信服防火墙会话使用率
+        desc_en: Sangfor session usage vs capacity
+        expr: sfSessionCount / sfSessionMax
+
+  - name: sfSessionMax
+    oid: 1.3.6.1.4.1.35047.1.27.2
+    oid_verified: false
+    type: gauge
+    unit: sessions
+    description_zh: 会话容量（OID 未核实），作为会话使用率的分母。
+    description_en: Session capacity (OID unverified); denominator for session usage.
+    labels: []
+    vendors: [sangfor]
+    promql: []
+
+  - name: entPhySensorValue
+    oid: 1.3.6.1.2.1.99.1.1.1.4
+    oid_verified: true
+    type: gauge
+    unit: raw
+    description_zh: （兜底）深信服温度和风扇转速走 ENTITY-SENSOR-MIB，定义见 entity_sensor_mib.yaml。
+    description_en: (Fallback) Sangfor temperature and fan speed via ENTITY-SENSOR-MIB; see entity_sensor_mib.yaml.
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [sangfor]
+    promql:
+      - desc_zh: 深信服防火墙温度
+        desc_en: Sangfor firewall temperature
+        expr: (entPhySensorValue{vendor="sangfor"} / 10 ^ entPhySensorPrecision) and on(instance, entPhysicalIndex) entPhySensorType == 8
+      - desc_zh: 深信服防火墙故障风扇
+        desc_en: Failed Sangfor fans
+        expr: entPhySensorOperStatus{vendor="sangfor"} == 3 and on(instance, entPhysicalIndex) entPhySensorType == 10

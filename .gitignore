@@ -1,0 +1,101 @@
+# Dependencies / build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Runtime state written by the gateway (settings, audit logs, generated rules,
+# and the host-bound license state — none of this belongs in git).
+
+**/license-state*.json
+
+# Logs / OS / editor
+*.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# ── Env / secrets — live credentials, NEVER commit ──────────────────
+.env
+.env.*
+!.env.example
+# Dev-mode runtime state: the gateway writes these into app/ when run
+# locally. app/llm_providers.yml holds a plaintext LLM API key.
+app/llm_providers.yml
+app/settings.yml
+app/quota.json
+app/license.json
+app/license.key
+app/dashboards.yml
+# 容器硬件指纹源,deploy.sh 生成,每个部署独有
+state/
+.updater/
+
+# ── Python ──────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# ── Node / frontend build ───────────────────────────────────────────
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# ── Test artifacts ──────────────────────────────────────────────────
+app/eval/last_run.json
+app/frontend/e2e/report/
+app/frontend/e2e/results.json
+app/frontend/e2e/shots/
+app/frontend/test-results/
+app/frontend/playwright-report/
+
+# ── Release bundles ─────────────────────────────────────────────────
+# Customer deploy tarballs built locally by the release flow — ~210MB each,
+# and one per version. They are delivered out of band, not through git.
+RST-AI-Copilot-for-Prometheus-*.tar.gz
+RST-AI-Copilot-for-Prometheus-*.tar.gz.sha256
+
+# ── IDE / OS / tooling ──────────────────────────────────────────────
+.vscode/
+.idea/
+.claude/settings.local.json
+*.swp
+.DS_Store
+Thumbs.db
+
+# key rotation backups — keep local, never commit
+*.bak-*
+*.fork-pre-converge
+
+# notify Fernet secret key (auto-generated at runtime — NEVER commit)
+.rst_secret_key
+app/.rst_secret_key
+
+# Serena 的本地索引/记忆，跟这个仓库的内容无关
+.serena/
+
+app/server_guid
+
+# PoC 过程文档：不入库
+app/README.md
+app/scripts/README.md
+
+# 运行时会话存储（含签名 key + 会话 token）——绝不入库
+app/sessions.json
+sessions.json
+# 本机 dev 端口覆盖
+docker-compose.dev-ports.yml
+# 杂散文件
+/x
+
+# Claude Code agent worktrees
+.claude/worktrees/
+
+# MIB cache (downloaded read-only, never committed)
+lab/mibs-cache/

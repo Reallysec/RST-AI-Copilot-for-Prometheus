@@ -1,0 +1,25 @@
+# LAB STAND-IN ONLY. In a real deployment these rst_* series come from the
+# inventory endpoint (GET /metrics/inventory, job="rst-inventory"), not from rules.
+# Contract: app/backend/content/network/README.md, section "rst_* 约定指标".
+# Values match what the content-pack stream used when testing against the lab.
+groups:
+  - name: lab-inventory-stub
+    rules:
+      - record: rst_firewall_session_capacity
+        expr: vector(1000000)
+        labels: {instance: fw-05}
+      - record: rst_device_ha_configured
+        expr: vector(1)
+        labels: {instance: fw-01}
+      - record: rst_device_ha_configured
+        expr: vector(1)
+        labels: {instance: fw-02}
+      - record: rst_device_ha_configured
+        expr: vector(1)
+        labels: {instance: fw-03}
+      - record: rst_interface_policy
+        expr: vector(1)
+        labels: {instance: core-01, ifIndex: "8", ifName: 100GE1/0/8, policy: ignore}
+      - record: rst_interface_policy
+        expr: vector(1)
+        labels: {instance: acc-01, ifIndex: "4", ifName: Gi1/0/3, policy: critical}

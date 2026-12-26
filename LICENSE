@@ -1,849 +1,661 @@
-# RST AI Copilot for Prometheus — End User License Agreement
-
-Version 2.0 · Effective 2026-11-24
-
-This End User License Agreement (the "Agreement") is between Anhui Reallysec
-Information Technology Ltd. (安徽斯普朗克信息技术有限公司, "Reallysec") and the
-individual or entity that installs or uses the Software ("you"). If you accept
-this Agreement on behalf of an organization, you represent that you have the
-authority to bind that organization, and "you" refers to that organization.
-
-**How you accept.** You accept this Agreement by installing, activating, or
-using the Software. In addition, the Software asks each User, when they first
-sign in and again whenever the version of this Agreement changes, to confirm
-that they have read and agree to it, and a User who does not agree cannot use
-the Software. Where the Software has no individual user accounts, an
-administrator accepts on behalf of the installation. If you do not agree, do
-not install or use the Software.
-
-**Please read the sections in bold with particular care. They limit Reallysec's
-warranties, indemnity and liability (Sections 9, 10 and 11), restrict how you
-may use the Software (Sections 3 and 14), and set out your responsibilities for
-Your Data and the destinations you send it to (Section 6), for AI-generated
-output, and for changes the Software makes in your Prometheus and Alertmanager
-at your direction (Section 9.3).**
-
-## 1. Definitions
-
-- **"Software"** means RST AI Copilot for Prometheus in object-code form as
-  delivered by Reallysec, including container images, deployment files,
-  compiled feature modules, documentation, Content Packs, and any updates
-  Reallysec provides. The Software is a network-operations assistant that reads
-  from the Prometheus, Alertmanager and Grafana systems you connect it to and,
-  at your direction, writes alert rules and silences to them.
-- **"Documentation"** means the user and installation guides Reallysec publishes
-  for the Software at https://reallysec.com/docs/prometheus-ai-copilot.
-- **"License"** means the license key or license file issued by Reallysec that
-  specifies your edition, feature set, node count, user count, and term.
-- **"Edition"** means the Community, Professional, or Enterprise edition, or a
-  trial. The Professional and Enterprise editions and trials are stated in your
-  License; the Community Edition is the Software used without a License.
-- **"Paid Edition"** means the Professional or Enterprise edition under a License
-  for which you have paid the applicable fees. A trial is not a Paid Edition.
-- **"Subscription Term"** means the term of a Paid Edition License stated in
-  your License or Order.
-- **"Node"** means one running installation of the Software, identified by its
-  installation identifier and host fingerprint.
-- **"User"** means an enabled user account in the Software. Disabled and deleted
-  accounts are not counted.
-- **"Order"** means the quotation, purchase order, or other document under which
-  you acquired the License.
-- **"Your Data"** means the metrics, alerts, alert rules, silences, device and
-  inventory records, configuration, and other data that the Software reads from
-  your Prometheus, Alertmanager and Grafana systems or otherwise processes on
-  your behalf.
-- **"Language-Model Provider"** means the provider of a language-model endpoint
-  that you configure in the Software, including a model you host yourself.
-- **"AI Output"** means queries, analyses, summaries, answers, proposed alert
-  rules, reports, and other content that the Software generates with a
-  language model.
-- **"Write Actions"** means changes the Software makes in your monitoring
-  systems when you or your users instruct it to: writing, changing or removing
-  alert rules in the rule files the Software manages and reloading Prometheus
-  so they take effect (after approval where the Software requires it), and
-  creating or expiring silences in Alertmanager.
-- **"Content Pack"** means a file signed by Reallysec that delivers prompts,
-  metric dictionaries, rule packs, runbooks and similar content to the Software
-  without a new release.
-
-## 2. License Grant
-
-Subject to this Agreement and payment of the applicable fees, Reallysec grants
-you a non-exclusive, non-transferable, non-sublicensable license, for the term
-stated in your License, to install and use the Software for your internal
-business operations, on no more Nodes and for no more Users than your License
-permits, and limited to the features of your Edition. Your employees and
-contractors may use the Software on your behalf; you are responsible for their
-compliance with this Agreement.
-
-You may run the Software on your own hardware or on infrastructure that you
-control and that a cloud or hosting provider operates on your behalf, provided
-the provider does not use the Software for its own purposes.
-
-A trial License grants the same rights for evaluation only, for the trial period
-stated in the License and for no more than ten (10) Users.
-
-Without a License, Reallysec grants you the same license free of charge and
-without a fixed term, limited to the features of the Community Edition, one
-User, and one Node. Reallysec may change the features of the Community Edition
-in later versions of the Software.
-
-## 3. Restrictions
-
-**You must not, and must not permit any third party to:**
-
-1. **move, change, disable, or circumvent the license key functionality, or
-   remove or obscure any functionality protected by the license key;**
-2. **decrypt, decompile, disassemble, or reverse engineer the compiled feature
-   modules or any other part of the Software, except to the extent applicable
-   law expressly permits despite this restriction;**
-3. **provide the Software to third parties as a hosted or managed service, or
-   otherwise give third parties access to a substantial set of its features;**
-4. **sell, rent, lease, lend, sublicense, distribute, or otherwise transfer the
-   Software or the License, except as Reallysec agrees in writing;**
-5. **share one License across more Nodes, Users, hosts, or organizations
-   than it permits;**
-6. **remove, alter, or obscure any copyright, trademark, license, or other
-   notice in the Software;**
-7. **use the Software in violation of applicable law, including the export
-   control, sanctions and data protection laws referred to in Sections 6 and
-   14.**
-
-## 4. Ownership
-
-The Software is licensed, not sold. Reallysec and its licensors retain all right,
-title, and interest in and to the Software, including all intellectual property
-rights. All rights not expressly granted in this Agreement are reserved.
-
-Reallysec claims no ownership of Your Data or of AI Output. Your use of AI
-Output is at your own risk under Section 9.3.
-
-If you provide suggestions or feedback about the Software, Reallysec may use them
-without restriction or obligation to you.
-
-## 5. Third-Party Components and Services
-
-The Software includes third-party and open-source components, listed in the
-THIRD-PARTY-NOTICES file delivered with the Software. Each is licensed under its
-own terms, which govern your use of that component. Nothing in this Agreement
-limits your rights under those licenses.
-
-Your Prometheus, Alertmanager and Grafana systems, your exporters, your
-Language-Model Providers, your identity provider, and the notification, document
-and audit-forwarding services you connect to the Software are not part of the
-Software. You obtain them under your own agreements with their providers.
-Reallysec does not control them and is not responsible for their availability,
-security, content, or handling of data you send to them.
-
-## 6. Data and Privacy
-
-### 6.1 Your Data
-
-The Software runs in your environment. Your Data stays under your control, and
-you are responsible for it, including under applicable data protection laws.
-Reallysec does not receive Your Data through the Software, except during
-support access under Section 6.6.
-
-### 6.2 What the Software sends outside your environment
-
-Apart from destinations configured in the Software (such as your Prometheus,
-Alertmanager and Grafana, Language-Model Providers, your identity provider,
-notification channels and audit-forwarding targets), the Software sends data
-outside your environment only as listed here:
-
-- **License service.** When a License is activated online, and afterwards about
-  once every twenty-four (24) hours (at most every forty-eight (48) hours) while
-  it remains active, retrying about every five (5) minutes after a failed
-  attempt, the Software sends Reallysec's license service
-  (license.reallysec.com) the license identifier, the product identifier and
-  version, a randomly generated installation identifier, the host fingerprint
-  (a hash derived from machine identifiers; the identifiers themselves are not
-  sent), a timestamp, and a random one-time value used to verify the reply. It
-  sends nothing about your Prometheus, Alertmanager or Grafana systems.
-  Shortly before the session issued at activation expires, the Software renews
-  it by sending the license identifier, product identifier and version, and
-  host fingerprint. The license service's replies also tell the Software
-  whether the License has been revoked; the Software makes no other request
-  for this. Without a License, the Software does not contact the license
-  service. Offline activation, where your Edition includes it, does not contact
-  the license service.
-- **Verification-failure report.** If a downloaded release or Content Pack
-  fails signature or checksum verification on an installation with an
-  online-activated License, the Software sends the license service the license
-  identifier, the product identifier, the version concerned, if known, and the
-  reason for the failure.
-- **Update checks.** When the Software starts, about once every twenty-four (24)
-  hours afterwards, and when an administrator checks for or downloads an
-  update, the Software asks GitHub Releases, or a mirror you configure, for the
-  latest public release and Content Pack, downloads newer Content Pack files
-  from it, and downloads release files from it when an administrator chooses
-  to. This applies to every Edition, including the Community Edition. These
-  requests send no customer data beyond what any HTTP request carries. An
-  installation activated offline does not check for updates.
-- **Language models.** The Software sends prompts and query results, which may
-  include portions of Your Data, to the language-model and embedding endpoints
-  configured in the Software, subject to the field masking settings you select,
-  and to no other destination. The Software has no built-in endpoint: until you
-  configure one, it sends nothing to any Language-Model Provider. Reallysec does
-  not receive that data.
-
-The license service also receives the IP address from which each request
-comes, as any internet service does. Nothing sent to Reallysec or to GitHub
-under this Section includes the contents of your metrics, alerts, alert rules
-or queries. Reallysec does not use Your Data to train language models.
-
-### 6.3 How Reallysec uses license-service data
-
-Reallysec uses the data in Section 6.2 that reaches its license service,
-including the IP address, only to activate and validate Licenses, to enforce
-the Node and User limits of your License, to detect tampered releases and
-Content Packs and misuse of Licenses, to verify usage under Section 8, and to
-provide support. Reallysec does not sell this data or use it for advertising.
-Reallysec keeps it while your License is active and for up to two (2) years
-after it ends, or longer only where the law requires, and then deletes or
-anonymizes it. Where any of this data is personal information, Reallysec
-handles it as described in its privacy notice at https://reallysec.com/privacy-policy.
-
-### 6.4 Language-Model Providers
-
-**Field masking matches known patterns and field names, such as IP addresses,
-host names and user names in metric labels. It reduces, but does not guarantee
-to remove, personal or sensitive information in what is sent to a
-Language-Model Provider. You choose the Language-Model Provider and the masking
-settings. You are responsible for your agreement with the Language-Model
-Provider, including whether it may retain your data or use it to train models,
-and for complying with the laws that apply to sending data to it, including
-personal information protection and cross-border data transfer rules.**
-
-### 6.5 Cross-border transfers
-
-**You decide where Your Data goes. If a Language-Model Provider, notification
-channel or other destination configured in the Software is outside mainland
-China, you are responsible for any security assessment, standard contract,
-certification, consent or other requirement that applies to sending data to
-it.** Reallysec operates the license service in the Hong Kong Special
-Administrative Region of China (outside mainland China), and GitHub Releases is
-operated by GitHub outside mainland China. Only the data listed in Section 6.2
-is sent to them. An installation without a License or activated offline sends
-nothing to the license service, and an installation activated offline does not
-contact GitHub Releases.
-
-### 6.6 Support access
-
-Reallysec accesses your environment or Your Data only when you authorize it in
-advance for a specific support request, and only to the extent you authorize.
-In doing so Reallysec acts on your behalf as an entrusted party under Article 21
-of the Personal Information Protection Law of the People's Republic of China.
-Reallysec will process Your Data only to provide the support you requested and
-according to your instructions, will keep it confidential, will limit access to
-personnel bound by confidentiality obligations, and will not keep copies after
-the support is complete unless you agree. On request, Reallysec will sign a
-data processing agreement with you that sets out these obligations.
-
-## 7. License Checks, Updates, Support, and Preview Features
-
-**A paid or trial License is checked when it is activated and, for online
-activation, at each heartbeat under Section 6.2. If the License is revoked, if
-it has been expired for more than seven (7) days, or if online checks keep
-failing beyond the grace period described in the Documentation, the features and User count beyond the Community Edition stop
-and the Software continues as the Community Edition. Your Data is not deleted.**
-
-Releases and Content Packs are signed by Reallysec, and the Software rejects
-any that fail signature or checksum verification. A new release is downloaded
-and installed only when an administrator chooses to. By default, a newer
-Content Pack found during an update check is applied automatically after it
-passes verification. An administrator can turn this off as described in the
-Documentation; newer Content Packs are then only stored, and an administrator
-chooses whether and when to activate one. An administrator can also return to
-an earlier Content Pack.
-
-Reallysec may provide updates during the term of your License, and for the
-Community Edition at its discretion. Support, service levels, and maintenance
-are provided only as set out in your Order or a separate support agreement.
-
-Features that the Software or the Documentation marks as preview, beta, or
-experimental are provided for evaluation. Reallysec may change or remove them
-at any time, and Sections 9.1 and 10 do not apply to them.
-
-## 8. Usage Verification
-
-**Self-certification.** At Reallysec's written request, no more than once in
-any twelve (12) month period, you will provide within thirty (30) days a
-written statement, signed by an authorized representative, of the number of
-Nodes on which the Software is installed, the number of Users, and the Edition
-in use. Reallysec may also rely on the activation records held by its license
-service.
-
-**Audit.** Reallysec, or an independent auditor bound by confidentiality
-obligations, may verify your use of the Software no more than once in any
-twelve (12) month period, on at least thirty (30) days' written notice, during
-your normal business hours, remotely where practicable, and in a way that does
-not unreasonably interfere with your business. Information obtained in an audit
-is used only to verify compliance with your License and is kept confidential.
-Reallysec bears the cost of the audit, unless it shows that you underpaid the
-fees due for the audited period by more than five percent (5%), in which case
-you will reimburse Reallysec's reasonable audit costs.
-
-If the verification shows use beyond your License, you will pay the applicable
-fees for the excess use under Reallysec's then-current price list.
-
-## 9. Warranty
-
-### 9.1 Limited warranty for Paid Editions
-
-Reallysec warrants that during the Subscription Term, the Software, as
-delivered by Reallysec, will perform materially in accordance with the
-Documentation. If it does not, and you notify Reallysec in writing with
-reasonable detail during the Subscription Term, Reallysec will repair or
-replace the Software. If Reallysec cannot do so within thirty (30) days of your
-notice, either party may terminate the affected License, and Reallysec will
-refund the fees you prepaid for the unused remainder of its Subscription Term.
-**This is your sole and exclusive remedy, and Reallysec's entire liability, for
-breach of this warranty.** The warranty does not apply to preview features, AI
-Output, third-party components and services, releases Reallysec no longer
-supports, or problems caused by modification, misuse, or an environment the
-Documentation does not support.
-
-### 9.2 Disclaimer
-
-**The Community Edition, trial Licenses and preview features are provided
-"as is", without any warranty. Except for Section 9.1, and to the maximum
-extent permitted by law, the Software is provided "as is" and "as available",
-without warranties of any kind, express or implied, including warranties of
-merchantability, fitness for a particular purpose, and non-infringement.
-Reallysec does not warrant that the Software will be error-free or
-uninterrupted, or that it will detect, prevent, or mitigate any network fault,
-outage, or security incident. The Software supports, and does not replace,
-your own monitoring, change management, and professional judgment.**
-
-### 9.3 AI Output and Write Actions
-
-**AI Output is generated by language models that Reallysec does not control. It
-may be incomplete or wrong, and the same input may produce different output.
-A qualified person must review AI Output, including any generated query,
-proposed alert rule, diagnosis or report, before you rely or act on it.**
-
-**Write Actions are taken only when a user you authorize instructs the Software
-to take them (for alert rules, after approval where the Software requires it).
-You decide which users may take them, you control the access you grant the
-Software to your Prometheus rule files and Alertmanager, and you are
-responsible for reviewing each alert rule and silence before you confirm it
-and for the effect of the changes you confirm on your monitoring and your
-network, including alerts that a silence or a changed rule suppresses.
-Reallysec recommends that you try new rules outside production first and keep
-backups of your Prometheus configuration.**
-
-## 10. Intellectual Property Indemnity (Paid Editions)
-
-**10.1 Defense and payment.** If a third party brings a claim against you
-alleging that the Software of a Paid Edition, as delivered by Reallysec and used
-in accordance with this Agreement and the Documentation, infringes that third
-party's patent, copyright or trademark or misappropriates its trade secret,
-Reallysec will defend you against the claim at its own expense and will pay the
-damages and costs finally awarded against you by a court or arbitral tribunal,
-or agreed in a settlement that Reallysec approves in writing.
-
-**10.2 Procedure.** Reallysec's obligations apply only if you (a) notify
-Reallysec in writing promptly enough that its defense is not prejudiced,
-(b) give Reallysec sole control of the defense and settlement of the claim, and
-(c) provide reasonable cooperation, at Reallysec's expense for your reasonable
-out-of-pocket costs. You may take part in the defense with your own counsel at
-your own expense. You may not settle the claim without Reallysec's prior written
-consent, and Reallysec will not, without your consent, agree to a settlement
-that requires you to admit fault or to do anything other than stop using the
-Software.
-
-**10.3 Remedies.** If the Software is, or in Reallysec's opinion is likely to
-be, held to infringe, Reallysec may at its option and expense (a) obtain the
-right for you to continue using it, (b) modify or replace it so that it no
-longer infringes without materially reducing its functionality, or (c) if
-neither is commercially reasonable, terminate the affected License and refund
-the fees you prepaid for the unused remainder of its Subscription Term.
-
-**10.4 Exclusions. Reallysec has no obligation under this Section for any claim
-to the extent it arises from: (a) the Community Edition, a trial License or
-preview features; (b) modification of the Software by anyone other than
-Reallysec; (c) combination of the Software with products, data, or processes
-not provided by Reallysec, where the claim would not have arisen without the
-combination; (d) AI Output, or the models and services of Language-Model
-Providers; (e) third-party and open-source components listed in the
-THIRD-PARTY-NOTICES file, or the third-party services described in Section 5;
-(f) Your Data or other materials you provide; (g) your continued use of the
-allegedly infringing Software after Reallysec has told you to stop or has
-provided a modification or update that would have avoided the claim; or
-(h) your use of the Software in breach of this Agreement.**
-
-**10.5 Limits. Reallysec's obligations under this Section are subject to the
-limit in Section 11.2. This Section states Reallysec's entire liability, and
-your exclusive remedy, for any claim that the Software infringes or
-misappropriates a third party's intellectual property rights.**
-
-## 11. Limitation of Liability
-
-**11.1 To the maximum extent permitted by law, Reallysec is not liable for any
-indirect, incidental, special, consequential, or punitive damages, or for any
-loss of profits, revenue, data, or business, even if advised of the possibility
-of such damages.**
-
-**11.2 To the maximum extent permitted by law, Reallysec's total cumulative
-liability arising out of or relating to this Agreement, under any theory of
-liability, will not exceed (a) for a Paid Edition, the fees you actually paid
-to Reallysec for the Software in the twelve (12) months before the event giving
-rise to the claim; and (b) for the Community Edition, a trial License, or
-preview features, the greater of those fees and RMB 50.**
-
-**11.3** Sections 11.1 and 11.2 do not limit or exclude Reallysec's liability
-for (a) death or personal injury; (b) property damage caused intentionally or
-by gross negligence; (c) fraud or wilful misconduct; or (d) any other liability
-that cannot be limited or excluded under applicable law, including Article 506
-of the Civil Code of the People's Republic of China.
-
-## 12. Term and Termination
-
-This Agreement takes effect when you first install or use the Software and
-continues until it is terminated. Reallysec may terminate this Agreement if you
-breach Section 3 or fail to pay applicable fees and do not cure the breach
-within thirty (30) days of notice, or with immediate effect where Section 14.3
-applies.
-
-When a License expires, the rights it grants beyond the Community Edition end,
-and you may continue to use the Software as the Community Edition under
-Section 2. A revoked License ends the same way.
-
-On termination you must stop using the Software and destroy all copies. You may,
-however, keep running the Software for up to thirty (30) days solely to export
-the records it holds, unless applicable law prohibits it or the termination
-results from your use of the Software in violation of law. Sections 3, 4, 6.6,
-8, 9.2, 9.3, 10, 11, 14, 15, and 16 survive termination.
-
-## 13. Changes to this Agreement
-
-Reallysec may update this Agreement. Each version of the Software is delivered
-with the Agreement that applies to it, and the version number and effective
-date appear at the top. When the version changes, the Software asks each User
-to accept the new version as described at the beginning of this Agreement. For
-a paid License, confirming a new version during your License term does not
-change which version applies to that term. For a paid License, the Agreement
-in effect when your License term starts applies
-until that term ends, and an updated Agreement applies from your next renewal.
-For the Community Edition and trials, an updated Agreement applies when you
-install, or upgrade to, a version of the Software that includes it.
-
-## 14. Export Control and Sanctions
-
-**14.1 Compliance.** Each party will comply with the export control and
-economic sanctions laws that apply to it, to the Software, or to the
-transaction, including the Export Control Law of the People's Republic of China
-and, where they apply, the sanctions of the United Nations Security Council and
-the export control and sanctions laws of the European Union and the United
-States. You will not export, re-export, or transfer the Software, or give
-access to it, in violation of those laws. Nothing in this Section requires
-either party to act in a way that would violate the laws of the People's
-Republic of China.
-
-**14.2 Your representations. You represent that (a) you are not identified on,
-and are not owned or controlled by a person identified on, a restricted-party
-or sanctions list under the laws referred to in Section 14.1 that prohibits
-Reallysec from supplying the Software to you; and (b) you will not use the
-Software for an end use prohibited by those laws, including the development or
-production of weapons of mass destruction or their means of delivery. You will
-notify Reallysec promptly if either statement stops being true.**
-
-**14.3 Suspension.** If supplying the Software or a License to you would
-violate the laws referred to in Section 14.1, Reallysec may suspend or terminate
-your License without liability. Where the law permits, Reallysec will refund the
-fees you prepaid for the unused remainder of the Subscription Term.
-
-## 15. Governing Law and Disputes
-
-This Agreement is governed by the laws of the People's Republic of China,
-excluding its conflict-of-laws rules. The parties will first try to resolve any
-dispute arising out of or relating to this Agreement through good-faith
-negotiation. If negotiation fails, either party may submit the dispute to the
-Hefei Arbitration Commission for arbitration under its rules then in effect. The
-seat of arbitration is Hefei, Anhui Province, and the language of arbitration
-is Chinese. The award is final and binding on both parties.
-
-## 16. General
-
-- **Entire agreement.** This Agreement, together with your Order, is the entire
-  agreement between you and Reallysec regarding the Software and supersedes all
-  prior understandings. If your Order conflicts with this Agreement, the Order
-  prevails.
-- **Assignment.** You may not assign this Agreement or the License without
-  Reallysec's written consent, except to a successor to all or substantially all
-  of your business that agrees to this Agreement. Reallysec may assign this
-  Agreement to an affiliate or a successor to its business.
-- **Force majeure.** Neither party is liable for a delay or failure to perform,
-  other than a payment obligation, caused by events beyond its reasonable
-  control.
-- **Notices.** Notices to Reallysec go to the contact address in your Order or,
-  if none, to info@reallysec.com. Notices to you go to the contact details in
-  your Order or License.
-- **Severability and waiver.** If any provision is held unenforceable, the
-  remaining provisions remain in effect. Failure to enforce a provision is not a
-  waiver.
-- **Trademarks.** Prometheus® is a registered trademark of The Linux Foundation
-  in the United States and/or other countries. The Software is an independent
-  product and is not affiliated with, endorsed by, or sponsored by The Linux
-  Foundation or the Prometheus project. References to Prometheus identify the
-  platform the Software works with. Grafana and other names may be trademarks
-  of their respective owners.
-- **Language.** This Agreement is provided in Chinese and English. If the two
-  versions conflict, the Chinese version prevails.
-
-Contact: https://reallysec.com
-
----
-
-# RST AI Copilot for Prometheus 最终用户许可协议
-
-版本 2.0 · 生效日期 2026-11-24
-
-本《最终用户许可协议》（「本协议」）由安徽斯普朗克信息技术有限公司（Anhui
-Reallysec Information Technology Ltd.，「版权人」）与安装或使用本软件的个人
-或单位（「您」）订立。您代表单位接受本协议的，即表示您有权代表该单位签约，
-「您」指该单位。
-
-**接受方式。** 您安装、激活或使用本软件，即表示接受本协议。此外，每位用户首次
-登录时，以及本协议版本变更后再次登录时，本软件均会请其确认已阅读并同意本协议；
-不同意的用户无法使用本软件。本软件没有单独用户账号时，由管理员代表该安装实例
-接受。如不同意，请勿安装或使用本软件。
-
-**请您特别注意本协议中以加粗方式标示的条款。这些条款限制版权人的担保、赔偿及
-责任（第九条、第十条、第十一条），限制您使用本软件的方式（第三条、第十四条），
-并规定您对您的数据及其发送目的地（第六条）、大模型生成内容以及本软件按您的指示
-在您的 Prometheus 和 Alertmanager 中所做变更（第九条第（三）款）应承担的责任。**
-
-## 一、定义
-
-- **「本软件」**：版权人以目标代码形式交付的 RST AI Copilot for Prometheus，包括
-  容器镜像、部署文件、编译后的功能模块、文档、内容包及版权人提供的任何更新。本软件
-  是一款网络运维助手，读取您所连接的 Prometheus、Alertmanager 和 Grafana 中的数据，
-  并可按您的指示向其写入告警规则和静默。
-- **「文档」**：版权人在 https://reallysec.com/docs/prometheus-ai-copilot 为本软件
-  发布的使用与安装指南。
-- **「许可」**：版权人签发的许可密钥或许可文件，其中载明您的版本、功能集、
-  节点数、用户数及期限。
-- **「版本」**：社区版、专业版、企业版或试用。专业版、企业版及试用以许可载明为准；
-  未使用许可时即为社区版。
-- **「付费版本」**：您已支付相应费用的许可项下的专业版或企业版。试用不属于付费
-  版本。
-- **「订阅期」**：您的许可或订单载明的付费版本许可期限。
-- **「节点」**：本软件的一个运行中的安装实例，以其安装标识及主机指纹识别。
-- **「用户」**：本软件中启用中的用户账号。已停用或已删除的账号不计入用户。
-- **「订单」**：您据以取得许可的报价单、采购订单或其他文件。
-- **「您的数据」**：本软件从您的 Prometheus、Alertmanager 和 Grafana 读取或以其他
-  方式代您处理的指标、告警、告警规则、静默、设备与台账记录、配置及其他数据。
-- **「大模型服务商」**：您在本软件中配置的大模型端点的提供方，包括您自行部署的
-  模型。
-- **「大模型生成内容」**：本软件借助大模型生成的查询、分析、摘要、回答、拟议告警
-  规则、报表及其他内容。
-- **「写入操作」**：本软件按您或您的用户的指示在您的监控系统中进行的变更：在本软件
-  管理的规则文件中写入、修改或移除告警规则并重新加载 Prometheus 使其生效（本软件要求
-  审批的，经审批后进行），以及在 Alertmanager 中创建或终止静默。
-- **「内容包」**：经版权人签名、无需发布新版本即可向本软件交付提示词、指标字典、
-  规则包、处置手册及类似内容的文件。
-
-## 二、许可授予
-
-在您遵守本协议并支付相应费用的前提下，版权人授予您一项非独占、不可转让、不可
-再许可的许可：在许可载明的期限内，为您的内部业务运营安装和使用本软件，节点数
-及用户数不超过许可允许的数量，功能以您的版本为限。您的员工及外包人员可代表您
-使用本软件，您对其遵守本协议的情况负责。
-
-您可以在自有硬件上运行本软件，也可以在由您控制、由云服务商或托管服务商代您运营
-的基础设施上运行本软件，但该服务商不得为其自身目的使用本软件。
-
-试用许可授予同等权利，但仅限于评估用途，期限以许可载明的试用期为准，用户数不超过
-十（10）个。
-
-未使用许可时，版权人免费、不定期限地授予您同等许可，但功能以社区版为限，用户数
-与节点数均为一。版权人可在本软件后续版本中调整社区版的功能。
-
-## 三、限制
-
-**您不得、亦不得允许任何第三方：**
-
-1. **移动、更改、禁用或规避许可密钥功能，或移除、遮蔽受许可密钥保护的任何
-   功能；**
-2. **对编译后的功能模块或本软件的任何其他部分进行解密、反编译、反汇编或反向工程，
-   但适用法律明确允许且不受本限制约束的除外；**
-3. **以托管服务或代管服务形式向第三方提供本软件，或以其他方式使第三方得以使用
-   本软件的主要功能；**
-4. **出售、出租、租赁、出借、再许可、分发或以其他方式转让本软件或许可，但经
-   版权人书面同意的除外；**
-5. **在超出许可允许范围的节点、用户、主机或组织之间共用同一许可；**
-6. **移除、更改或遮蔽本软件中的任何版权、商标、许可或其他声明；**
-7. **违反适用法律（包括第六条及第十四条所述的出口管制、制裁及数据保护法律）
-   使用本软件。**
-
-## 四、权利归属
-
-本软件系许可使用，而非出售。版权人及其许可方保留对本软件的一切权利、所有权及
-权益，包括全部知识产权。本协议未明确授予的一切权利均予保留。
-
-版权人不主张对您的数据或大模型生成内容的所有权。您使用大模型生成内容的风险依
-第九条第（三）款由您自行承担。
-
-您就本软件提出的建议或反馈，版权人可不受限制地使用，且不对您负有任何义务。
-
-## 五、第三方组件与服务
-
-本软件包含第三方及开源组件，清单见随本软件交付的 THIRD-PARTY-NOTICES 文件。
-各组件依据其各自的条款授权，您对该组件的使用受该条款约束。本协议不限制您在
-该等许可项下享有的权利。
-
-您的 Prometheus、Alertmanager 和 Grafana、各类采集器（exporter）、大模型服务商、
-身份提供方以及您接入本软件的通知、文档及审计转发服务均不属于本软件。您依据与其
-提供方之间的协议取得该等服务。版权人不控制该等服务，亦不对其可用性、安全性、内容
-或其对您所发送数据的处理负责。
-
-## 六、数据与隐私
-
-### （一）您的数据
-
-本软件运行于您的环境中。您的数据处于您的控制之下并由您负责，包括在适用的数据
-保护法律项下的责任。除依本条第（六）款进行支持访问外，版权人不通过本软件接收
-您的数据。
-
-### （二）本软件向您的环境之外发送的数据
-
-除本软件中配置的目的地（例如您的 Prometheus、Alertmanager 和 Grafana、大模型
-服务商、身份提供方、通知渠道及审计转发目标）外，本软件仅在下列情形向您的环境之外
-发送数据：
-
-- **许可服务。** 在线激活许可时，以及此后许可有效期间大约每二十四（24）小时
-  一次（至多每四十八（48）小时一次；失败后大约每五（5）分钟重试），本软件向
-  版权人的许可服务（license.reallysec.com）发送许可标识、产品标识及版本、随机
-  生成的安装标识、主机指纹（由机器标识生成的哈希值，不发送机器标识本身）、时间戳，
-  以及用于校验回复的一次性随机值，不发送有关您的 Prometheus、Alertmanager 或
-  Grafana 的任何信息。激活时签发的会话即将到期时，本软件发送许可标识、产品标识及
-  版本和主机指纹以续期该会话。许可服务的回复同时告知本软件许可是否已被吊销，本软件
-  不为此另行发出请求。未使用许可时，本软件不联系许可服务。您的版本包含离线激活时，
-  离线激活不联系许可服务。
-- **校验失败报告。** 在线激活许可的安装实例所下载的版本或内容包未通过签名或校验
-  和验证时，本软件向许可服务发送许可标识、产品标识、所涉版本（如已知）及失败原因。
-- **更新检查。** 本软件启动时、此后大约每二十四（24）小时一次以及管理员检查或下载
-  更新时，本软件向 GitHub Releases 或您配置的镜像查询最新的公开版本和内容包，从中
-  下载较新的内容包文件，并在管理员选择时从中下载版本文件。所有版本（包括社区版）均
-  如此。该等请求除普通 HTTP 请求本身携带的信息外，不发送任何客户数据。离线激活的
-  安装实例不检查更新。
-- **大模型。** 本软件依据您选择的字段脱敏设置，将提示词和查询结果（可能包含您的
-  数据的一部分）发送至本软件中配置的大模型及向量化端点，不发送至任何其他目的地。本软件
-  没有内置端点：在您配置之前，不向任何大模型服务商发送数据。版权人不接收该等数据。
-
-与任何互联网服务一样，许可服务也会收到每次请求的来源 IP 地址。依本条发送至
-版权人或 GitHub 的任何数据均不包含您的指标、告警、告警规则或查询的内容。版权人
-不使用您的数据训练大模型。
-
-### （三）版权人对许可服务数据的使用
-
-对于依本条第（二）款到达其许可服务的数据（包括 IP 地址），版权人仅用于激活和
-校验许可、执行许可的节点数及用户数限制、发现被篡改的版本和内容包以及许可的滥用、
-依第八条核验用量以及提供支持。版权人不出售该等数据，也不将其用于广告。版权人在
-您的许可有效期间及许可终止后至多两（2）年内保存该等数据，法律要求更长期限的除外，
-期满后予以删除或匿名化处理。该等数据中属于个人信息的部分，版权人按照其隐私政策
-（https://reallysec.com/privacy-policy）处理。
-
-### （四）大模型服务商
-
-**字段脱敏依据已知的模式和字段名进行匹配（例如指标标签中的 IP 地址、主机名和
-用户名），可以减少但不能保证完全去除发送给大模型服务商的内容中的个人信息或敏感
-信息。大模型服务商及脱敏设置由您选择。您对与大模型服务商之间的协议负责（包括其
-是否可以保留您的数据或将其用于训练模型），并负责遵守向其发送数据所适用的法律，
-包括个人信息保护及数据出境的相关规定。**
-
-### （五）数据出境
-
-**您的数据发送至何处由您决定。本软件中配置的大模型服务商、通知渠道或其他目的地
-位于中国境外的，向其发送数据所适用的安全评估、标准合同、认证、个人同意或其他
-要求，由您负责履行。** 许可服务由版权人运营，部署在中国香港特别行政区（中国大陆
-境外）；GitHub Releases 由 GitHub 在中国境外运营。向其发送的数据仅限于本条第（二）款
-所列数据。未使用许可或离线激活的安装实例不向许可服务发送任何数据，离线激活的安装
-实例不访问 GitHub Releases。
-
-### （六）支持访问
-
-版权人仅在您针对具体支持请求事先授权的情况下，并在您授权的范围内，访问您的环境
-或您的数据。此时版权人作为《中华人民共和国个人信息保护法》第二十一条所称的受托人
-代您处理数据：仅为提供您所请求的支持并按照您的指示处理您的数据，对其保密，仅允许
-负有保密义务的人员访问，并且在支持完成后不保留副本，但经您同意的除外。经您要求，
-版权人将与您签订载明上述义务的数据处理协议。
-
-## 七、许可校验、更新、支持与预览功能
-
-**付费许可或试用许可在激活时接受校验；在线激活的，此后还会在依第六条第（二）款
-进行的每次心跳时校验。许可被吊销、到期已超过七（7）日，或在线校验持续失败超过
-文档所述宽限期的，
-超出社区版的功能及用户数停止生效，本软件按社区版继续运行。您的数据不会被删除。**
-
-版本和内容包均经版权人签名，未通过签名或校验和验证的，本软件予以拒绝。新版本仅在
-管理员选择时下载和安装。默认情况下，检查更新时发现的较新内容包通过验证后自动生效。
-管理员可按文档所述关闭此功能；关闭后较新的内容包仅被保存，由管理员决定是否以及
-何时启用。管理员也可以切换回较早的内容包。
-
-版权人可在许可期限内提供更新，并可自行决定为社区版提供更新。支持、服务水平及
-维护仅依据您的订单或单独的支持协议提供。
-
-本软件或文档标示为预览、测试或实验性质的功能仅供评估。版权人可随时变更或移除
-该等功能，第九条第（一）款及第十条不适用于该等功能。
-
-## 八、用量核验
-
-**自行申报。** 经版权人书面要求（每十二（12）个月不超过一次），您应在三十（30）
-日内提供经您授权代表签署的书面说明，载明本软件的安装节点数、用户数及所用版本。
-版权人亦可依据其许可服务保存的激活记录进行核验。
-
-**审计。** 版权人或负有保密义务的独立审计方可核验您对本软件的使用，每十二（12）
-个月不超过一次，应至少提前三十（30）日书面通知，在您的正常工作时间内进行，能远程
-进行的远程进行，且不得不合理地干扰您的业务。审计中获得的信息仅用于核验您是否遵守
-许可，并予以保密。审计费用由版权人承担；但审计显示您在被审计期间少付的费用超过
-应付费用百分之五（5%）的，您应向版权人偿付合理的审计费用。
-
-核验显示使用超出许可范围的，您应按版权人届时有效的价目表支付超出部分的费用。
-
-## 九、担保
-
-### （一）付费版本的有限担保
-
-版权人担保：在订阅期内，版权人交付的本软件在所有重大方面按照文档运行。如不相符，
-且您在订阅期内以书面形式向版权人发出载明合理细节的通知，版权人将修复或更换本软件。
-版权人自收到通知之日起三十（30）日内未能修复或更换的，任何一方均可终止相关许可，
-版权人将退还您已预付的该许可订阅期剩余部分的费用。**上述措施是您就违反本担保可
-获得的唯一救济，也是版权人就此承担的全部责任。** 本担保不适用于预览功能、大模型
-生成内容、第三方组件与服务、版权人已不再支持的版本，以及因修改、误用或在文档未
-支持的环境中运行而导致的问题。
-
-### （二）免责声明
-
-**社区版、试用许可及预览功能按「现状」提供，不附带任何担保。除本条第（一）款外，
-在法律允许的最大范围内，本软件按「现状」及「现有可用」提供，不附带任何明示或默示
-的担保，包括对适销性、特定用途适用性及不侵权的担保。版权人不保证本软件无错误、
-不中断，亦不保证其能够检测、阻止或缓解任何网络故障、服务中断或安全事件。本软件是
-您自身监控、变更管理及专业判断的辅助工具，不能替代之。**
-
-### （三）大模型生成内容与写入操作
-
-**大模型生成内容由版权人无法控制的大模型生成，可能不完整或不正确，相同输入也可能
-得到不同输出。对于大模型生成内容（包括任何生成的查询、拟议告警规则、诊断或报表），
-您须在依赖或据以采取行动前由具备相应能力的人员审核。**
-
-**写入操作仅在您授权的用户指示本软件执行时进行（告警规则在本软件要求审批时须经
-审批）。由您决定哪些用户可执行该等操作，并由您控制授予本软件的 Prometheus 规则文件
-及 Alertmanager 访问权限；您负责在确认前审核每一条告警规则和静默，并对您确认的变更
-给您的监控和网络造成的影响负责，包括静默或修改后的规则所抑制的告警。版权人建议您
-先在非生产环境中试行新规则，并备份您的 Prometheus 配置。**
-
-## 十、知识产权赔偿（付费版本）
-
-**（一）抗辩与赔付。** 第三方向您提出索赔，主张付费版本的本软件（以版权人交付的
-形式并按照本协议及文档使用）侵犯其专利权、著作权或商标权或者侵犯其商业秘密的，
-版权人将自费为您抗辩，并支付法院或仲裁庭终局裁判您应承担的赔偿及费用，或经版权人
-书面同意的和解中约定的金额。
-
-**（二）程序。** 版权人承担上述义务的前提是您：（1）及时书面通知版权人，使其抗辩
-不因迟延而受损；（2）由版权人全权控制该索赔的抗辩与和解；（3）提供合理配合，由此
-产生的合理实际支出由版权人承担。您可以自费委托律师参与抗辩。未经版权人事先书面
-同意，您不得就该索赔达成和解；未经您同意，版权人不得达成要求您承认过错或者要求您
-从事停止使用本软件以外的任何行为的和解。
-
-**（三）补救措施。** 本软件被认定或版权人认为可能被认定侵权的，版权人可自行选择
-并自费：（1）为您取得继续使用的权利；（2）修改或更换本软件，使其不再侵权且功能
-不受重大减损；或（3）上述两项在商业上均不合理可行的，终止相关许可，并退还您已
-预付的该许可订阅期剩余部分的费用。
-
-**（四）除外情形。对于索赔中因下列原因引起的部分，版权人不承担本条项下的义务：
-（1）社区版、试用许可或预览功能；（2）版权人以外的任何人对本软件的修改；（3）将本
-软件与非由版权人提供的产品、数据或流程结合使用，且如无该结合不会引起该索赔；
-（4）大模型生成内容，或大模型服务商的模型及服务；（5）THIRD-PARTY-NOTICES 文件
-所列的第三方及开源组件，或第五条所述的第三方服务；（6）您的数据或您提供的其他
-材料；（7）在版权人通知您停止使用、或已提供可避免该索赔的修改或更新后，您继续使用
-被指侵权的本软件；（8）您违反本协议使用本软件。**
-
-**（五）限额。版权人在本条项下的义务受第十一条第（二）款所述限额的限制。本条规定
-了版权人就本软件侵犯或侵占第三方知识产权的索赔所承担的全部责任，以及您就此可获得
-的唯一救济。**
-
-## 十一、责任限制
-
-**（一）在法律允许的最大范围内，对于任何间接的、附带的、特殊的、后果性的或惩罚性
-的损害，或任何利润、收入、数据或业务损失，版权人均不承担责任，即使已被告知该等
-损害的可能性。**
-
-**（二）在法律允许的最大范围内，版权人因本协议引起或与之相关的全部累计赔偿责任
-（无论基于何种法律理论）：（1）对于付费版本，不超过引起索赔的事件发生前十二（12）
-个月内您就本软件实际向版权人支付的费用总额；（2）对于社区版、试用许可或预览功能，
-不超过上述费用总额与人民币 50 元两者中的较高者。**
-
-**（三）** 本条第（一）款及第（二）款不限制或排除版权人的下列责任：（1）造成对方
-人身损害的责任；（2）因故意或者重大过失造成对方财产损失的责任；（3）欺诈或故意
-不当行为的责任；（4）依适用法律（包括《中华人民共和国民法典》第五百零六条）不得
-限制或排除的其他责任。
-
-## 十二、期限与终止
-
-本协议自您首次安装或使用本软件之时生效，持续至本协议终止。如您违反第三条或
-未支付相应费用，且在收到通知后三十（30）日内未予纠正，版权人可终止本协议；出现
-第十四条第（三）款所述情形的，版权人可立即终止本协议。
-
-许可到期后，该许可授予的超出社区版的权利随之终止，您可依第二条继续以社区版
-使用本软件。许可被吊销的，亦同。
-
-本协议终止后，您须停止使用本软件并销毁全部副本。但您可以在三十（30）日内仅为
-导出本软件保存的记录而继续运行本软件，适用法律禁止或者本协议因您违法使用本软件
-而终止的除外。第三条、第四条、第六条第（六）款、第八条、第九条第（二）款及
-第（三）款、第十条、第十一条、第十四条、第十五条及第十六条在本协议终止后继续有效。
-
-## 十三、协议变更
-
-版权人可更新本协议。本软件的每个版本均随附适用于该版本的协议，版本号及生效日期
-载于协议开头。协议版本变更时，本软件将按本协议开头所述方式请每位用户接受新版本。
-对于付费许可，在许可期限内确认新版本不改变该期限所适用的协议版本。对于付费许可，
-许可期限开始时有效的协议适用至该期限届满，更新后的协议自您下次续订
-时起适用。对于社区版及试用，更新后的协议自您安装或升级至包含该协议的本软件版本时
-起适用。
-
-## 十四、出口管制与制裁
-
-**（一）合规。** 各方应遵守适用于其自身、本软件或相关交易的出口管制与经济制裁
-法律，包括《中华人民共和国出口管制法》，以及在适用的情况下联合国安理会的制裁措施
-和欧盟、美国的出口管制与制裁法律。您不得违反该等法律出口、再出口或转让本软件，或
-向他人提供本软件的访问。本条不要求任何一方从事违反中华人民共和国法律的行为。
-
-**（二）您的声明。您声明：（1）您未被列入、亦不受被列入以下名单的人员所有或控制：
-依本条第（一）款所述法律设立、禁止版权人向您提供本软件的限制方名单或制裁名单；
-（2）您不会将本软件用于该等法律禁止的最终用途，包括研制或生产大规模杀伤性武器
-及其运载工具。上述声明不再属实的，您应及时通知版权人。**
-
-**（三）暂停。** 向您提供本软件或许可将违反本条第（一）款所述法律的，版权人可
-暂停或终止您的许可，且不承担责任。在法律允许的情况下，版权人将退还您已预付的
-订阅期剩余部分的费用。
-
-## 十五、适用法律与争议解决
-
-本协议适用中华人民共和国法律（不含法律冲突规则）。因本协议引起的或与本协议
-有关的任何争议，双方应首先通过友好协商解决。协商不成的，任何一方均有权将争议
-提交至合肥仲裁委员会，按照其届时有效的仲裁规则进行仲裁。仲裁地点为安徽省合肥
-市，仲裁语言为中文。仲裁裁决为终局裁决，对双方均有约束力。
-
-## 十六、其他
-
-- **完整协议。** 本协议与您的订单共同构成您与版权人之间就本软件达成的完整
-  协议，并取代此前的一切约定。订单与本协议冲突的，以订单为准。
-- **转让。** 未经版权人书面同意，您不得转让本协议或许可，但转让给承继您全部
-  或实质全部业务并同意本协议的承继方的除外。版权人可将本协议转让给其关联方或
-  业务承继方。
-- **不可抗力。** 任何一方因超出其合理控制的事件导致迟延履行或不能履行的（付款
-  义务除外），不承担责任。
-- **通知。** 致版权人的通知发送至您订单载明的联系地址；订单未载明的，发送至
-  info@reallysec.com。致您的通知发送至您订单或许可载明的联系方式。
-- **可分割与弃权。** 任何条款被认定为不可执行的，不影响其余条款的效力。任何一
-  方未行使某项条款，不构成对该条款的放弃。
-- **商标。** Prometheus® 是 The Linux Foundation 在美国和/或其他国家的注册商标。
-  本软件是独立产品，与 The Linux Foundation 或 Prometheus 项目不存在隶属、认可或
-  赞助关系。本协议及本软件中提及 Prometheus 仅用于说明本软件所适配的平台。Grafana
-  及其他名称可能是其各自所有者的商标。
-- **语言。** 本协议以中英文两种文本提供，两种文本如有冲突，以中文文本为准。
-
-联系方式：https://reallysec.com
+                    GNU AFFERO GENERAL PUBLIC LICENSE
+                       Version 3, 19 November 2007
+
+ Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+                            Preamble
+
+  The GNU Affero General Public License is a free, copyleft license for
+software and other kinds of works, specifically designed to ensure
+cooperation with the community in the case of network server software.
+
+  The licenses for most software and other practical works are designed
+to take away your freedom to share and change the works.  By contrast,
+our General Public Licenses are intended to guarantee your freedom to
+share and change all versions of a program--to make sure it remains free
+software for all its users.
+
+  When we speak of free software, we are referring to freedom, not
+price.  Our General Public Licenses are designed to make sure that you
+have the freedom to distribute copies of free software (and charge for
+them if you wish), that you receive source code or can get it if you
+want it, that you can change the software or use pieces of it in new
+free programs, and that you know you can do these things.
+
+  Developers that use our General Public Licenses protect your rights
+with two steps: (1) assert copyright on the software, and (2) offer
+you this License which gives you legal permission to copy, distribute
+and/or modify the software.
+
+  A secondary benefit of defending all users' freedom is that
+improvements made in alternate versions of the program, if they
+receive widespread use, become available for other developers to
+incorporate.  Many developers of free software are heartened and
+encouraged by the resulting cooperation.  However, in the case of
+software used on network servers, this result may fail to come about.
+The GNU General Public License permits making a modified version and
+letting the public access it on a server without ever releasing its
+source code to the public.
+
+  The GNU Affero General Public License is designed specifically to
+ensure that, in such cases, the modified source code becomes available
+to the community.  It requires the operator of a network server to
+provide the source code of the modified version running there to the
+users of that server.  Therefore, public use of a modified version, on
+a publicly accessible server, gives the public access to the source
+code of the modified version.
+
+  An older license, called the Affero General Public License and
+published by Affero, was designed to accomplish similar goals.  This is
+a different license, not a version of the Affero GPL, but Affero has
+released a new version of the Affero GPL which permits relicensing under
+this license.
+
+  The precise terms and conditions for copying, distribution and
+modification follow.
+
+                       TERMS AND CONDITIONS
+
+  0. Definitions.
+
+  "This License" refers to version 3 of the GNU Affero General Public License.
+
+  "Copyright" also means copyright-like laws that apply to other kinds of
+works, such as semiconductor masks.
+
+  "The Program" refers to any copyrightable work licensed under this
+License.  Each licensee is addressed as "you".  "Licensees" and
+"recipients" may be individuals or organizations.
+
+  To "modify" a work means to copy from or adapt all or part of the work
+in a fashion requiring copyright permission, other than the making of an
+exact copy.  The resulting work is called a "modified version" of the
+earlier work or a work "based on" the earlier work.
+
+  A "covered work" means either the unmodified Program or a work based
+on the Program.
+
+  To "propagate" a work means to do anything with it that, without
+permission, would make you directly or secondarily liable for
+infringement under applicable copyright law, except executing it on a
+computer or modifying a private copy.  Propagation includes copying,
+distribution (with or without modification), making available to the
+public, and in some countries other activities as well.
+
+  To "convey" a work means any kind of propagation that enables other
+parties to make or receive copies.  Mere interaction with a user through
+a computer network, with no transfer of a copy, is not conveying.
+
+  An interactive user interface displays "Appropriate Legal Notices"
+to the extent that it includes a convenient and prominently visible
+feature that (1) displays an appropriate copyright notice, and (2)
+tells the user that there is no warranty for the work (except to the
+extent that warranties are provided), that licensees may convey the
+work under this License, and how to view a copy of this License.  If
+the interface presents a list of user commands or options, such as a
+menu, a prominent item in the list meets this criterion.
+
+  1. Source Code.
+
+  The "source code" for a work means the preferred form of the work
+for making modifications to it.  "Object code" means any non-source
+form of a work.
+
+  A "Standard Interface" means an interface that either is an official
+standard defined by a recognized standards body, or, in the case of
+interfaces specified for a particular programming language, one that
+is widely used among developers working in that language.
+
+  The "System Libraries" of an executable work include anything, other
+than the work as a whole, that (a) is included in the normal form of
+packaging a Major Component, but which is not part of that Major
+Component, and (b) serves only to enable use of the work with that
+Major Component, or to implement a Standard Interface for which an
+implementation is available to the public in source code form.  A
+"Major Component", in this context, means a major essential component
+(kernel, window system, and so on) of the specific operating system
+(if any) on which the executable work runs, or a compiler used to
+produce the work, or an object code interpreter used to run it.
+
+  The "Corresponding Source" for a work in object code form means all
+the source code needed to generate, install, and (for an executable
+work) run the object code and to modify the work, including scripts to
+control those activities.  However, it does not include the work's
+System Libraries, or general-purpose tools or generally available free
+programs which are used unmodified in performing those activities but
+which are not part of the work.  For example, Corresponding Source
+includes interface definition files associated with source files for
+the work, and the source code for shared libraries and dynamically
+linked subprograms that the work is specifically designed to require,
+such as by intimate data communication or control flow between those
+subprograms and other parts of the work.
+
+  The Corresponding Source need not include anything that users
+can regenerate automatically from other parts of the Corresponding
+Source.
+
+  The Corresponding Source for a work in source code form is that
+same work.
+
+  2. Basic Permissions.
+
+  All rights granted under this License are granted for the term of
+copyright on the Program, and are irrevocable provided the stated
+conditions are met.  This License explicitly affirms your unlimited
+permission to run the unmodified Program.  The output from running a
+covered work is covered by this License only if the output, given its
+content, constitutes a covered work.  This License acknowledges your
+rights of fair use or other equivalent, as provided by copyright law.
+
+  You may make, run and propagate covered works that you do not
+convey, without conditions so long as your license otherwise remains
+in force.  You may convey covered works to others for the sole purpose
+of having them make modifications exclusively for you, or provide you
+with facilities for running those works, provided that you comply with
+the terms of this License in conveying all material for which you do
+not control copyright.  Those thus making or running the covered works
+for you must do so exclusively on your behalf, under your direction
+and control, on terms that prohibit them from making any copies of
+your copyrighted material outside their relationship with you.
+
+  Conveying under any other circumstances is permitted solely under
+the conditions stated below.  Sublicensing is not allowed; section 10
+makes it unnecessary.
+
+  3. Protecting Users' Legal Rights From Anti-Circumvention Law.
+
+  No covered work shall be deemed part of an effective technological
+measure under any applicable law fulfilling obligations under article
+11 of the WIPO copyright treaty adopted on 20 December 1996, or
+similar laws prohibiting or restricting circumvention of such
+measures.
+
+  When you convey a covered work, you waive any legal power to forbid
+circumvention of technological measures to the extent such circumvention
+is effected by exercising rights under this License with respect to
+the covered work, and you disclaim any intention to limit operation or
+modification of the work as a means of enforcing, against the work's
+users, your or third parties' legal rights to forbid circumvention of
+technological measures.
+
+  4. Conveying Verbatim Copies.
+
+  You may convey verbatim copies of the Program's source code as you
+receive it, in any medium, provided that you conspicuously and
+appropriately publish on each copy an appropriate copyright notice;
+keep intact all notices stating that this License and any
+non-permissive terms added in accord with section 7 apply to the code;
+keep intact all notices of the absence of any warranty; and give all
+recipients a copy of this License along with the Program.
+
+  You may charge any price or no price for each copy that you convey,
+and you may offer support or warranty protection for a fee.
+
+  5. Conveying Modified Source Versions.
+
+  You may convey a work based on the Program, or the modifications to
+produce it from the Program, in the form of source code under the
+terms of section 4, provided that you also meet all of these conditions:
+
+    a) The work must carry prominent notices stating that you modified
+    it, and giving a relevant date.
+
+    b) The work must carry prominent notices stating that it is
+    released under this License and any conditions added under section
+    7.  This requirement modifies the requirement in section 4 to
+    "keep intact all notices".
+
+    c) You must license the entire work, as a whole, under this
+    License to anyone who comes into possession of a copy.  This
+    License will therefore apply, along with any applicable section 7
+    additional terms, to the whole of the work, and all its parts,
+    regardless of how they are packaged.  This License gives no
+    permission to license the work in any other way, but it does not
+    invalidate such permission if you have separately received it.
+
+    d) If the work has interactive user interfaces, each must display
+    Appropriate Legal Notices; however, if the Program has interactive
+    interfaces that do not display Appropriate Legal Notices, your
+    work need not make them do so.
+
+  A compilation of a covered work with other separate and independent
+works, which are not by their nature extensions of the covered work,
+and which are not combined with it such as to form a larger program,
+in or on a volume of a storage or distribution medium, is called an
+"aggregate" if the compilation and its resulting copyright are not
+used to limit the access or legal rights of the compilation's users
+beyond what the individual works permit.  Inclusion of a covered work
+in an aggregate does not cause this License to apply to the other
+parts of the aggregate.
+
+  6. Conveying Non-Source Forms.
+
+  You may convey a covered work in object code form under the terms
+of sections 4 and 5, provided that you also convey the
+machine-readable Corresponding Source under the terms of this License,
+in one of these ways:
+
+    a) Convey the object code in, or embodied in, a physical product
+    (including a physical distribution medium), accompanied by the
+    Corresponding Source fixed on a durable physical medium
+    customarily used for software interchange.
+
+    b) Convey the object code in, or embodied in, a physical product
+    (including a physical distribution medium), accompanied by a
+    written offer, valid for at least three years and valid for as
+    long as you offer spare parts or customer support for that product
+    model, to give anyone who possesses the object code either (1) a
+    copy of the Corresponding Source for all the software in the
+    product that is covered by this License, on a durable physical
+    medium customarily used for software interchange, for a price no
+    more than your reasonable cost of physically performing this
+    conveying of source, or (2) access to copy the
+    Corresponding Source from a network server at no charge.
+
+    c) Convey individual copies of the object code with a copy of the
+    written offer to provide the Corresponding Source.  This
+    alternative is allowed only occasionally and noncommercially, and
+    only if you received the object code with such an offer, in accord
+    with subsection 6b.
+
+    d) Convey the object code by offering access from a designated
+    place (gratis or for a charge), and offer equivalent access to the
+    Corresponding Source in the same way through the same place at no
+    further charge.  You need not require recipients to copy the
+    Corresponding Source along with the object code.  If the place to
+    copy the object code is a network server, the Corresponding Source
+    may be on a different server (operated by you or a third party)
+    that supports equivalent copying facilities, provided you maintain
+    clear directions next to the object code saying where to find the
+    Corresponding Source.  Regardless of what server hosts the
+    Corresponding Source, you remain obligated to ensure that it is
+    available for as long as needed to satisfy these requirements.
+
+    e) Convey the object code using peer-to-peer transmission, provided
+    you inform other peers where the object code and Corresponding
+    Source of the work are being offered to the general public at no
+    charge under subsection 6d.
+
+  A separable portion of the object code, whose source code is excluded
+from the Corresponding Source as a System Library, need not be
+included in conveying the object code work.
+
+  A "User Product" is either (1) a "consumer product", which means any
+tangible personal property which is normally used for personal, family,
+or household purposes, or (2) anything designed or sold for incorporation
+into a dwelling.  In determining whether a product is a consumer product,
+doubtful cases shall be resolved in favor of coverage.  For a particular
+product received by a particular user, "normally used" refers to a
+typical or common use of that class of product, regardless of the status
+of the particular user or of the way in which the particular user
+actually uses, or expects or is expected to use, the product.  A product
+is a consumer product regardless of whether the product has substantial
+commercial, industrial or non-consumer uses, unless such uses represent
+the only significant mode of use of the product.
+
+  "Installation Information" for a User Product means any methods,
+procedures, authorization keys, or other information required to install
+and execute modified versions of a covered work in that User Product from
+a modified version of its Corresponding Source.  The information must
+suffice to ensure that the continued functioning of the modified object
+code is in no case prevented or interfered with solely because
+modification has been made.
+
+  If you convey an object code work under this section in, or with, or
+specifically for use in, a User Product, and the conveying occurs as
+part of a transaction in which the right of possession and use of the
+User Product is transferred to the recipient in perpetuity or for a
+fixed term (regardless of how the transaction is characterized), the
+Corresponding Source conveyed under this section must be accompanied
+by the Installation Information.  But this requirement does not apply
+if neither you nor any third party retains the ability to install
+modified object code on the User Product (for example, the work has
+been installed in ROM).
+
+  The requirement to provide Installation Information does not include a
+requirement to continue to provide support service, warranty, or updates
+for a work that has been modified or installed by the recipient, or for
+the User Product in which it has been modified or installed.  Access to a
+network may be denied when the modification itself materially and
+adversely affects the operation of the network or violates the rules and
+protocols for communication across the network.
+
+  Corresponding Source conveyed, and Installation Information provided,
+in accord with this section must be in a format that is publicly
+documented (and with an implementation available to the public in
+source code form), and must require no special password or key for
+unpacking, reading or copying.
+
+  7. Additional Terms.
+
+  "Additional permissions" are terms that supplement the terms of this
+License by making exceptions from one or more of its conditions.
+Additional permissions that are applicable to the entire Program shall
+be treated as though they were included in this License, to the extent
+that they are valid under applicable law.  If additional permissions
+apply only to part of the Program, that part may be used separately
+under those permissions, but the entire Program remains governed by
+this License without regard to the additional permissions.
+
+  When you convey a copy of a covered work, you may at your option
+remove any additional permissions from that copy, or from any part of
+it.  (Additional permissions may be written to require their own
+removal in certain cases when you modify the work.)  You may place
+additional permissions on material, added by you to a covered work,
+for which you have or can give appropriate copyright permission.
+
+  Notwithstanding any other provision of this License, for material you
+add to a covered work, you may (if authorized by the copyright holders of
+that material) supplement the terms of this License with terms:
+
+    a) Disclaiming warranty or limiting liability differently from the
+    terms of sections 15 and 16 of this License; or
+
+    b) Requiring preservation of specified reasonable legal notices or
+    author attributions in that material or in the Appropriate Legal
+    Notices displayed by works containing it; or
+
+    c) Prohibiting misrepresentation of the origin of that material, or
+    requiring that modified versions of such material be marked in
+    reasonable ways as different from the original version; or
+
+    d) Limiting the use for publicity purposes of names of licensors or
+    authors of the material; or
+
+    e) Declining to grant rights under trademark law for use of some
+    trade names, trademarks, or service marks; or
+
+    f) Requiring indemnification of licensors and authors of that
+    material by anyone who conveys the material (or modified versions of
+    it) with contractual assumptions of liability to the recipient, for
+    any liability that these contractual assumptions directly impose on
+    those licensors and authors.
+
+  All other non-permissive additional terms are considered "further
+restrictions" within the meaning of section 10.  If the Program as you
+received it, or any part of it, contains a notice stating that it is
+governed by this License along with a term that is a further
+restriction, you may remove that term.  If a license document contains
+a further restriction but permits relicensing or conveying under this
+License, you may add to a covered work material governed by the terms
+of that license document, provided that the further restriction does
+not survive such relicensing or conveying.
+
+  If you add terms to a covered work in accord with this section, you
+must place, in the relevant source files, a statement of the
+additional terms that apply to those files, or a notice indicating
+where to find the applicable terms.
+
+  Additional terms, permissive or non-permissive, may be stated in the
+form of a separately written license, or stated as exceptions;
+the above requirements apply either way.
+
+  8. Termination.
+
+  You may not propagate or modify a covered work except as expressly
+provided under this License.  Any attempt otherwise to propagate or
+modify it is void, and will automatically terminate your rights under
+this License (including any patent licenses granted under the third
+paragraph of section 11).
+
+  However, if you cease all violation of this License, then your
+license from a particular copyright holder is reinstated (a)
+provisionally, unless and until the copyright holder explicitly and
+finally terminates your license, and (b) permanently, if the copyright
+holder fails to notify you of the violation by some reasonable means
+prior to 60 days after the cessation.
+
+  Moreover, your license from a particular copyright holder is
+reinstated permanently if the copyright holder notifies you of the
+violation by some reasonable means, this is the first time you have
+received notice of violation of this License (for any work) from that
+copyright holder, and you cure the violation prior to 30 days after
+your receipt of the notice.
+
+  Termination of your rights under this section does not terminate the
+licenses of parties who have received copies or rights from you under
+this License.  If your rights have been terminated and not permanently
+reinstated, you do not qualify to receive new licenses for the same
+material under section 10.
+
+  9. Acceptance Not Required for Having Copies.
+
+  You are not required to accept this License in order to receive or
+run a copy of the Program.  Ancillary propagation of a covered work
+occurring solely as a consequence of using peer-to-peer transmission
+to receive a copy likewise does not require acceptance.  However,
+nothing other than this License grants you permission to propagate or
+modify any covered work.  These actions infringe copyright if you do
+not accept this License.  Therefore, by modifying or propagating a
+covered work, you indicate your acceptance of this License to do so.
+
+  10. Automatic Licensing of Downstream Recipients.
+
+  Each time you convey a covered work, the recipient automatically
+receives a license from the original licensors, to run, modify and
+propagate that work, subject to this License.  You are not responsible
+for enforcing compliance by third parties with this License.
+
+  An "entity transaction" is a transaction transferring control of an
+organization, or substantially all assets of one, or subdividing an
+organization, or merging organizations.  If propagation of a covered
+work results from an entity transaction, each party to that
+transaction who receives a copy of the work also receives whatever
+licenses to the work the party's predecessor in interest had or could
+give under the previous paragraph, plus a right to possession of the
+Corresponding Source of the work from the predecessor in interest, if
+the predecessor has it or can get it with reasonable efforts.
+
+  You may not impose any further restrictions on the exercise of the
+rights granted or affirmed under this License.  For example, you may
+not impose a license fee, royalty, or other charge for exercise of
+rights granted under this License, and you may not initiate litigation
+(including a cross-claim or counterclaim in a lawsuit) alleging that
+any patent claim is infringed by making, using, selling, offering for
+sale, or importing the Program or any portion of it.
+
+  11. Patents.
+
+  A "contributor" is a copyright holder who authorizes use under this
+License of the Program or a work on which the Program is based.  The
+work thus licensed is called the contributor's "contributor version".
+
+  A contributor's "essential patent claims" are all patent claims
+owned or controlled by the contributor, whether already acquired or
+hereafter acquired, that would be infringed by some manner, permitted
+by this License, of making, using, or selling its contributor version,
+but do not include claims that would be infringed only as a
+consequence of further modification of the contributor version.  For
+purposes of this definition, "control" includes the right to grant
+patent sublicenses in a manner consistent with the requirements of
+this License.
+
+  Each contributor grants you a non-exclusive, worldwide, royalty-free
+patent license under the contributor's essential patent claims, to
+make, use, sell, offer for sale, import and otherwise run, modify and
+propagate the contents of its contributor version.
+
+  In the following three paragraphs, a "patent license" is any express
+agreement or commitment, however denominated, not to enforce a patent
+(such as an express permission to practice a patent or covenant not to
+sue for patent infringement).  To "grant" such a patent license to a
+party means to make such an agreement or commitment not to enforce a
+patent against the party.
+
+  If you convey a covered work, knowingly relying on a patent license,
+and the Corresponding Source of the work is not available for anyone
+to copy, free of charge and under the terms of this License, through a
+publicly available network server or other readily accessible means,
+then you must either (1) cause the Corresponding Source to be so
+available, or (2) arrange to deprive yourself of the benefit of the
+patent license for this particular work, or (3) arrange, in a manner
+consistent with the requirements of this License, to extend the patent
+license to downstream recipients.  "Knowingly relying" means you have
+actual knowledge that, but for the patent license, your conveying the
+covered work in a country, or your recipient's use of the covered work
+in a country, would infringe one or more identifiable patents in that
+country that you have reason to believe are valid.
+
+  If, pursuant to or in connection with a single transaction or
+arrangement, you convey, or propagate by procuring conveyance of, a
+covered work, and grant a patent license to some of the parties
+receiving the covered work authorizing them to use, propagate, modify
+or convey a specific copy of the covered work, then the patent license
+you grant is automatically extended to all recipients of the covered
+work and works based on it.
+
+  A patent license is "discriminatory" if it does not include within
+the scope of its coverage, prohibits the exercise of, or is
+conditioned on the non-exercise of one or more of the rights that are
+specifically granted under this License.  You may not convey a covered
+work if you are a party to an arrangement with a third party that is
+in the business of distributing software, under which you make payment
+to the third party based on the extent of your activity of conveying
+the work, and under which the third party grants, to any of the
+parties who would receive the covered work from you, a discriminatory
+patent license (a) in connection with copies of the covered work
+conveyed by you (or copies made from those copies), or (b) primarily
+for and in connection with specific products or compilations that
+contain the covered work, unless you entered into that arrangement,
+or that patent license was granted, prior to 28 March 2007.
+
+  Nothing in this License shall be construed as excluding or limiting
+any implied license or other defenses to infringement that may
+otherwise be available to you under applicable patent law.
+
+  12. No Surrender of Others' Freedom.
+
+  If conditions are imposed on you (whether by court order, agreement or
+otherwise) that contradict the conditions of this License, they do not
+excuse you from the conditions of this License.  If you cannot convey a
+covered work so as to satisfy simultaneously your obligations under this
+License and any other pertinent obligations, then as a consequence you may
+not convey it at all.  For example, if you agree to terms that obligate you
+to collect a royalty for further conveying from those to whom you convey
+the Program, the only way you could satisfy both those terms and this
+License would be to refrain entirely from conveying the Program.
+
+  13. Remote Network Interaction; Use with the GNU General Public License.
+
+  Notwithstanding any other provision of this License, if you modify the
+Program, your modified version must prominently offer all users
+interacting with it remotely through a computer network (if your version
+supports such interaction) an opportunity to receive the Corresponding
+Source of your version by providing access to the Corresponding Source
+from a network server at no charge, through some standard or customary
+means of facilitating copying of software.  This Corresponding Source
+shall include the Corresponding Source for any work covered by version 3
+of the GNU General Public License that is incorporated pursuant to the
+following paragraph.
+
+  Notwithstanding any other provision of this License, you have
+permission to link or combine any covered work with a work licensed
+under version 3 of the GNU General Public License into a single
+combined work, and to convey the resulting work.  The terms of this
+License will continue to apply to the part which is the covered work,
+but the work with which it is combined will remain governed by version
+3 of the GNU General Public License.
+
+  14. Revised Versions of this License.
+
+  The Free Software Foundation may publish revised and/or new versions of
+the GNU Affero General Public License from time to time.  Such new versions
+will be similar in spirit to the present version, but may differ in detail to
+address new problems or concerns.
+
+  Each version is given a distinguishing version number.  If the
+Program specifies that a certain numbered version of the GNU Affero General
+Public License "or any later version" applies to it, you have the
+option of following the terms and conditions either of that numbered
+version or of any later version published by the Free Software
+Foundation.  If the Program does not specify a version number of the
+GNU Affero General Public License, you may choose any version ever published
+by the Free Software Foundation.
+
+  If the Program specifies that a proxy can decide which future
+versions of the GNU Affero General Public License can be used, that proxy's
+public statement of acceptance of a version permanently authorizes you
+to choose that version for the Program.
+
+  Later license versions may give you additional or different
+permissions.  However, no additional obligations are imposed on any
+author or copyright holder as a result of your choosing to follow a
+later version.
+
+  15. Disclaimer of Warranty.
+
+  THERE IS NO WARRANTY FOR THE PROGRAM, TO THE EXTENT PERMITTED BY
+APPLICABLE LAW.  EXCEPT WHEN OTHERWISE STATED IN WRITING THE COPYRIGHT
+HOLDERS AND/OR OTHER PARTIES PROVIDE THE PROGRAM "AS IS" WITHOUT WARRANTY
+OF ANY KIND, EITHER EXPRESSED OR IMPLIED, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE.  THE ENTIRE RISK AS TO THE QUALITY AND PERFORMANCE OF THE PROGRAM
+IS WITH YOU.  SHOULD THE PROGRAM PROVE DEFECTIVE, YOU ASSUME THE COST OF
+ALL NECESSARY SERVICING, REPAIR OR CORRECTION.
+
+  16. Limitation of Liability.
+
+  IN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING
+WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MODIFIES AND/OR CONVEYS
+THE PROGRAM AS PERMITTED ABOVE, BE LIABLE TO YOU FOR DAMAGES, INCLUDING ANY
+GENERAL, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF THE
+USE OR INABILITY TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED TO LOSS OF
+DATA OR DATA BEING RENDERED INACCURATE OR LOSSES SUSTAINED BY YOU OR THIRD
+PARTIES OR A FAILURE OF THE PROGRAM TO OPERATE WITH ANY OTHER PROGRAMS),
+EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGES.
+
+  17. Interpretation of Sections 15 and 16.
+
+  If the disclaimer of warranty and limitation of liability provided
+above cannot be given local legal effect according to their terms,
+reviewing courts shall apply local law that most closely approximates
+an absolute waiver of all civil liability in connection with the
+Program, unless a warranty or assumption of liability accompanies a
+copy of the Program in return for a fee.
+
+                     END OF TERMS AND CONDITIONS
+
+            How to Apply These Terms to Your New Programs
+
+  If you develop a new program, and you want it to be of the greatest
+possible use to the public, the best way to achieve this is to make it
+free software which everyone can redistribute and change under these terms.
+
+  To do so, attach the following notices to the program.  It is safest
+to attach them to the start of each source file to most effectively
+state the exclusion of warranty; and each file should have at least
+the "copyright" line and a pointer to where the full notice is found.
+
+    <one line to give the program's name and a brief idea of what it does.>
+    Copyright (C) <year>  <name of author>
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+Also add information on how to contact you by electronic and paper mail.
+
+  If your software can interact with users remotely through a computer
+network, you should also make sure that it provides a way for users to
+get its source.  For example, if your program is a web application, its
+interface could display a "Source" link that leads users to an archive
+of the code.  There are many ways you could offer source, and different
+solutions will be better for different programs; see section 13 for the
+specific requirements.
+
+  You should also get your employer (if you work as a programmer) or school,
+if any, to sign a "copyright disclaimer" for the program, if necessary.
+For more information on this, and how to apply and follow the GNU AGPL, see
+<https://www.gnu.org/licenses/>.

@@ -1,0 +1,6 @@
+# Force LF line endings for shell scripts so they run when checked out on Linux
+# regardless of the host's core.autocrlf setting.
+*.sh text eol=lf
+
+# Pencil design sources are encrypted; never touch their line endings.
+*.pen binary

@@ -1,0 +1,312 @@
+rule_files:
+  - ../network.rules.yml
+evaluation_interval: 1m
+
+tests:
+  # 有描述的上行口 admin up / oper down -> 告警；无描述口、shutdown 口 -> 不告警
+  - interval: 1m
+    input_series:
+      - series: 'ifOperStatus{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '1 1 2x10'
+      - series: 'ifAdminStatus{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '1x12'
+      - series: 'ifOperStatus{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias=""}'
+        values: '2x12'
+      - series: 'ifAdminStatus{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias=""}'
+        values: '1x12'
+      - series: 'ifOperStatus{instance="sw1",job="snmp",ifIndex="3",ifName="GE1/0/3",ifDescr="GigabitEthernet1/0/3",ifAlias="spare"}'
+        values: '2x12'
+      - series: 'ifAdminStatus{instance="sw1",job="snmp",ifIndex="3",ifName="GE1/0/3",ifDescr="GigabitEthernet1/0/3",ifAlias="spare"}'
+        values: '2x12'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: NetworkInterfaceDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: NetworkInterfaceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: interface
+              instance: sw1
+              job: snmp
+              ifIndex: "1"
+              ifName: GE1/0/1
+              ifDescr: GigabitEthernet1/0/1
+              ifAlias: uplink-core1
+            exp_annotations:
+              summary: 'Interface GE1/0/1 on sw1 is down'
+              summary_zh: 'sw1 接口 GE1/0/1 中断'
+              description: 'Interface GE1/0/1 (uplink-core1) on sw1 is admin up but operationally down for more than 2 minutes.'
+              description_zh: 'sw1 的接口 GE1/0/1（uplink-core1）管理状态为 up，但运行状态 down 已超过 2 分钟。'
+              runbook: runbooks/interface_down.md
+
+  # 台账覆盖（决策 D1）：无描述口被标 critical -> 报；有描述口被标 ignore -> 不报；
+  # 被标 critical 但管理 shutdown 的口 -> 不报
+  - interval: 1m
+    input_series:
+      - series: 'ifOperStatus{instance="sw1",job="snmp",ifIndex="3",ifName="GE1/0/3",ifDescr="GigabitEthernet1/0/3"}'
+        values: '2x12'
+      - series: 'ifAdminStatus{instance="sw1",job="snmp",ifIndex="3",ifName="GE1/0/3",ifDescr="GigabitEthernet1/0/3"}'
+        values: '1x12'
+      - series: 'rst_interface_policy{instance="sw1",ifIndex="3",policy="critical"}'
+        values: '1x12'
+      - series: 'ifOperStatus{instance="sw1",job="snmp",ifIndex="4",ifName="GE1/0/4",ifDescr="GigabitEthernet1/0/4",ifAlias="lab-test-port"}'
+        values: '2x12'
+      - series: 'ifAdminStatus{instance="sw1",job="snmp",ifIndex="4",ifName="GE1/0/4",ifDescr="GigabitEthernet1/0/4",ifAlias="lab-test-port"}'
+        values: '1x12'
+      - series: 'rst_interface_policy{instance="sw1",ifIndex="4",policy="ignore"}'
+        values: '1x12'
+      - series: 'ifOperStatus{instance="sw1",job="snmp",ifIndex="5",ifName="GE1/0/5",ifDescr="GigabitEthernet1/0/5"}'
+        values: '2x12'
+      - series: 'ifAdminStatus{instance="sw1",job="snmp",ifIndex="5",ifName="GE1/0/5",ifDescr="GigabitEthernet1/0/5"}'
+        values: '2x12'
+      - series: 'rst_interface_policy{instance="sw1",ifIndex="5",policy="critical"}'
+        values: '1x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NetworkInterfaceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: interface
+              instance: sw1
+              job: snmp
+              ifIndex: "3"
+              ifName: GE1/0/3
+              ifDescr: GigabitEthernet1/0/3
+            exp_annotations:
+              summary: 'Interface GE1/0/3 on sw1 is down'
+              summary_zh: 'sw1 接口 GE1/0/3 中断'
+              description: 'Interface GE1/0/3 () on sw1 is admin up but operationally down for more than 2 minutes.'
+              description_zh: 'sw1 的接口 GE1/0/3（）管理状态为 up，但运行状态 down 已超过 2 分钟。'
+              runbook: runbooks/interface_down.md
+
+  # 抖动 + ignore：被标 ignore 的接口抖动也不报
+  - interval: 1m
+    input_series:
+      - series: 'ifOperStatus{instance="sw1",job="snmp",ifIndex="9",ifName="GE1/0/9",ifDescr="GigabitEthernet1/0/9",ifAlias="pc-port"}'
+        values: '1 2 1 2 1 2 1 1 1 1 1'
+      - series: 'rst_interface_policy{instance="sw1",ifIndex="9",policy="ignore"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: NetworkInterfaceFlapping
+        exp_alerts: []
+
+  # 10 分钟内 6 次状态变化 -> 抖动
+  - interval: 1m
+    input_series:
+      - series: 'ifOperStatus{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '1 2 1 2 1 2 1 1 1 1 1'
+      - series: 'ifOperStatus{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias="server-a"}'
+        values: '1 2 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: NetworkInterfaceFlapping
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: interface
+              instance: sw1
+              job: snmp
+              ifIndex: "1"
+              ifName: GE1/0/1
+              ifDescr: GigabitEthernet1/0/1
+              ifAlias: uplink-core1
+            exp_annotations:
+              summary: 'Interface GE1/0/1 on sw1 is flapping'
+              summary_zh: 'sw1 接口 GE1/0/1 链路抖动'
+              description: 'Interface GE1/0/1 (uplink-core1) on sw1 changed state 6 times in 10 minutes.'
+              description_zh: 'sw1 的接口 GE1/0/1（uplink-core1）10 分钟内状态变化 6 次。'
+              runbook: runbooks/interface_flapping.md
+
+  # 1G 口：GE1/0/1 入向 90%（只触发 High），GE1/0/2 入向 98%（High 和 Critical 都触发），出向为 0
+  - interval: 1m
+    input_series:
+      - series: 'ifHCInOctets{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0+6750000000x20'
+      - series: 'ifHCOutOctets{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0x20'
+      - series: 'ifHighSpeed{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '1000x20'
+      - series: 'ifHCInOctets{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias="uplink-core2"}'
+        values: '0+7350000000x20'
+      - series: 'ifHCOutOctets{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias="uplink-core2"}'
+        values: '0x20'
+      - series: 'ifHighSpeed{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias="uplink-core2"}'
+        values: '1000x20'
+      # 速率为 0 的逻辑口不能产生 +Inf 误报
+      - series: 'ifHCInOctets{instance="sw1",job="snmp",ifIndex="100",ifName="Vlanif10",ifDescr="Vlanif10",ifAlias=""}'
+        values: '0+6000000x20'
+      - series: 'ifHighSpeed{instance="sw1",job="snmp",ifIndex="100",ifName="Vlanif10",ifDescr="Vlanif10",ifAlias=""}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NetworkInterfaceBandwidthHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: interface
+              direction: in
+              instance: sw1
+              job: snmp
+              ifIndex: "1"
+              ifName: GE1/0/1
+              ifDescr: GigabitEthernet1/0/1
+              ifAlias: uplink-core1
+            exp_annotations:
+              summary: 'High in utilization on sw1 GE1/0/1'
+              summary_zh: 'sw1 接口 GE1/0/1 in 向带宽利用率过高'
+              description: 'in utilization of GE1/0/1 (uplink-core1) on sw1 is 90% (> 80% for 10m).'
+              description_zh: 'sw1 接口 GE1/0/1（uplink-core1）in 向利用率 90%，持续 10 分钟超过 80%。'
+              runbook: runbooks/interface_bandwidth_high.md
+          - exp_labels:
+              severity: warning
+              category: interface
+              direction: in
+              instance: sw1
+              job: snmp
+              ifIndex: "2"
+              ifName: GE1/0/2
+              ifDescr: GigabitEthernet1/0/2
+              ifAlias: uplink-core2
+            exp_annotations:
+              summary: 'High in utilization on sw1 GE1/0/2'
+              summary_zh: 'sw1 接口 GE1/0/2 in 向带宽利用率过高'
+              description: 'in utilization of GE1/0/2 (uplink-core2) on sw1 is 98% (> 80% for 10m).'
+              description_zh: 'sw1 接口 GE1/0/2（uplink-core2）in 向利用率 98%，持续 10 分钟超过 80%。'
+              runbook: runbooks/interface_bandwidth_high.md
+      - eval_time: 15m
+        alertname: NetworkInterfaceBandwidthCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              category: interface
+              direction: in
+              instance: sw1
+              job: snmp
+              ifIndex: "2"
+              ifName: GE1/0/2
+              ifDescr: GigabitEthernet1/0/2
+              ifAlias: uplink-core2
+            exp_annotations:
+              summary: 'Saturated in link on sw1 GE1/0/2'
+              summary_zh: 'sw1 接口 GE1/0/2 in 向带宽接近打满'
+              description: 'in utilization of GE1/0/2 (uplink-core2) on sw1 is 98% (> 95% for 5m).'
+              description_zh: 'sw1 接口 GE1/0/2（uplink-core2）in 向利用率 98%，持续 5 分钟超过 95%。'
+              runbook: runbooks/interface_bandwidth_high.md
+
+  # 入向 1000 pps 正常包 + 10 pps 错包 -> 错包率约 0.99%
+  - interval: 1m
+    input_series:
+      - series: 'ifInErrors{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0+600x20'
+      - series: 'ifHCInUcastPkts{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0+60000x20'
+      - series: 'ifHCInMulticastPkts{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0x20'
+      - series: 'ifHCInBroadcastPkts{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0x20'
+      # 空闲链路上的零星错包（0.1 pps）不告警
+      - series: 'ifInErrors{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias="idle"}'
+        values: '0+6x20'
+      - series: 'ifHCInUcastPkts{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias="idle"}'
+        values: '0+60x20'
+      - series: 'ifHCInMulticastPkts{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias="idle"}'
+        values: '0x20'
+      - series: 'ifHCInBroadcastPkts{instance="sw1",job="snmp",ifIndex="2",ifName="GE1/0/2",ifDescr="GigabitEthernet1/0/2",ifAlias="idle"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NetworkInterfaceErrorRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: interface
+              direction: in
+              instance: sw1
+              job: snmp
+              ifIndex: "1"
+              ifName: GE1/0/1
+              ifDescr: GigabitEthernet1/0/1
+              ifAlias: uplink-core1
+            exp_annotations:
+              summary: 'Packet errors on sw1 GE1/0/1 (in)'
+              summary_zh: 'sw1 接口 GE1/0/1 in 向错包率过高'
+              description: 'in error ratio of GE1/0/1 (uplink-core1) on sw1 is 0.9901% (> 0.1% for 10m).'
+              description_zh: 'sw1 接口 GE1/0/1（uplink-core1）in 向错包率 0.9901%，持续 10 分钟超过 0.1%。'
+              runbook: runbooks/interface_errors.md
+
+  # 出向 1000 pps + 50 pps 丢弃 -> 丢包率约 4.76%
+  - interval: 1m
+    input_series:
+      - series: 'ifOutDiscards{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0+3000x20'
+      - series: 'ifHCOutUcastPkts{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0+60000x20'
+      - series: 'ifHCOutMulticastPkts{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0x20'
+      - series: 'ifHCOutBroadcastPkts{instance="sw1",job="snmp",ifIndex="1",ifName="GE1/0/1",ifDescr="GigabitEthernet1/0/1",ifAlias="uplink-core1"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NetworkInterfaceDiscardRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              category: interface
+              direction: out
+              instance: sw1
+              job: snmp
+              ifIndex: "1"
+              ifName: GE1/0/1
+              ifDescr: GigabitEthernet1/0/1
+              ifAlias: uplink-core1
+            exp_annotations:
+              summary: 'Packet discards on sw1 GE1/0/1 (out)'
+              summary_zh: 'sw1 接口 GE1/0/1 out 向丢包率过高'
+              description: 'out discard ratio of GE1/0/1 (uplink-core1) on sw1 is 4.762% (> 1% for 10m).'
+              description_zh: 'sw1 接口 GE1/0/1（uplink-core1）out 向丢包率 4.762%，持续 10 分钟超过 1%。'
+              runbook: runbooks/interface_discards.md
+
+  # 决策 D10：被标 ignore 的接口，带宽、错包、丢包告警全部不报（同样输入未标 ignore 的口照常报，见上面几组）
+  - interval: 1m
+    input_series:
+      - series: 'ifHCInOctets{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0+7350000000x20'
+      - series: 'ifHCOutOctets{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0x20'
+      - series: 'ifHighSpeed{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '1000x20'
+      - series: 'ifInErrors{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0+600x20'
+      - series: 'ifHCInUcastPkts{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0+60000x20'
+      - series: 'ifHCInMulticastPkts{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0x20'
+      - series: 'ifHCInBroadcastPkts{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0x20'
+      - series: 'ifOutDiscards{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0+3000x20'
+      - series: 'ifHCOutUcastPkts{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0+60000x20'
+      - series: 'ifHCOutMulticastPkts{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0x20'
+      - series: 'ifHCOutBroadcastPkts{instance="sw1",job="snmp",ifIndex="7",ifName="GE1/0/7",ifDescr="GigabitEthernet1/0/7",ifAlias="lab-test-port"}'
+        values: '0x20'
+      - series: 'rst_interface_policy{instance="sw1",ifIndex="7",policy="ignore"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: NetworkInterfaceBandwidthHigh
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: NetworkInterfaceBandwidthCritical
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: NetworkInterfaceErrorRateHigh
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: NetworkInterfaceDiscardRateHigh
+        exp_alerts: []

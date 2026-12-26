@@ -1,0 +1,2 @@
+# Files here are mounted into Linux containers or run by sh; keep LF on every OS.
+* text=auto eol=lf

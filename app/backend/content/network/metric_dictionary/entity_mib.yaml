@@ -1,0 +1,15 @@
+# ENTITY-MIB (RFC 6933) — 物理实体表。内容包只把它当 lookup 源用：
+# 华为 HUAWEI-ENTITY-EXTENT-MIB、H3C HH3C-ENTITY-EXT-MIB、ENTITY-SENSOR-MIB、Cisco ASA 的传感器/电源都以 entPhysicalIndex 为索引，
+# generator.yml 配置 lookup 后这些指标会带上 entPhysicalName label（lab 已配置）。
+# lab 不单独产出 ENTITY-MIB 指标（entPhysicalClass 等），所以这里不收录可查询的指标；
+# 区分风扇/电源/温度请用各厂商的状态指标或 ENTITY-SENSOR 的 entPhySensorType。
+source: ENTITY-MIB
+snmp_exporter_modules: []   # 只作 lookup，不单独采集
+naming_basis: standard
+needs_lab_alignment: false
+vendors: [huawei, h3c, cisco, generic]
+common_labels:
+  entPhysicalIndex: 物理实体索引（单板、风扇、电源、传感器等）/ physical entity index
+  entPhysicalName: 实体名，如 "MPU 0"、"FAN 1"、"PWR 2"、"TEMP 1"（lookup 加入）/ entity name, added by lookup
+
+metrics: []

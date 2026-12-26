@@ -1,0 +1,217 @@
+# 华为私有 MIB：HUAWEI-ENTITY-EXTENT-MIB（CPU、内存、温度、风扇、电源）、HUAWEI-SECSTAT-MIB（USG 会话数）、
+# HUAWEI-VGMP-MIB（USG 双机热备 HRP 状态）。
+# 命名：snmp_exporter generator 默认规则（指标名 = MIB 对象名，表索引 = label，entPhysicalName 由 lookup 加入）。
+# 已与 lab（2026-10-05，lab/README.md 第 4 节）逐项核对：指标名、OID、label 一致。
+source: [HUAWEI-ENTITY-EXTENT-MIB, HUAWEI-SECSTAT-MIB, HUAWEI-VGMP-MIB]
+snmp_exporter_modules: [huawei, huawei_usg]   # huawei_usg 只给 USG 防火墙
+naming_basis: generator_default_inferred
+needs_lab_alignment: false
+lab_confidence: high   # lab 可信度表：ENTITY-EXTENT 高；SECSTAT 的 MIB 已核实但 USG6000E 是否支持未核实；VGMP 为旧 MIB（中）
+vendors: [huawei]
+applies_to: S 系列交换机（S5700/S6700/S12700）、CE 系列（CE6800/CE12800）、NE/AR 路由器、USG 防火墙
+common_labels:
+  entPhysicalIndex: 实体索引（单板/风扇/电源/传感器）/ entity index
+  entPhysicalName: 实体名（lookup 自 ENTITY-MIB），如 "MPU 0"、"LPU 1" / entity name via lookup
+
+metrics:
+  - name: hwEntityCpuUsage
+    oid: 1.3.6.1.4.1.2011.5.25.31.1.1.1.1.5
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 实体（单板）CPU 利用率，0~100。无 CPU 的实体（风扇、电源、端口）返回 0。框式设备每块主控板/业务板各一条。
+    description_en: Per-entity (board) CPU usage, 0..100. Entities without CPU report 0.
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [huawei]
+    promql:
+      - desc_zh: 每台华为设备最高单板 CPU 利用率
+        desc_en: Max board CPU usage per Huawei device
+        expr: max by (instance) (hwEntityCpuUsage)
+      - desc_zh: 5 分钟平均 CPU 利用率超过 80% 的单板
+        desc_en: Boards with 5m average CPU > 80%
+        expr: avg_over_time(hwEntityCpuUsage[5m]) > 80
+      - desc_zh: 主控板 CPU（按实体名过滤）
+        desc_en: Main control board CPU (filter by entity name)
+        expr: hwEntityCpuUsage{entPhysicalName=~"(?i).*(mpu|sru|mcu|main).*"}
+
+  - name: hwEntityCpuUsageThreshold
+    oid: 1.3.6.1.4.1.2011.5.25.31.1.1.1.1.6
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 设备上配置的 CPU 告警阈值。
+    description_en: CPU alarm threshold configured on the device.
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [huawei]
+    promql:
+      - desc_zh: CPU 已达到设备自身阈值的单板
+        desc_en: Boards at or above their own CPU threshold
+        expr: hwEntityCpuUsage >= (hwEntityCpuUsageThreshold > 0)
+
+  - name: hwEntityMemUsage
+    oid: 1.3.6.1.4.1.2011.5.25.31.1.1.1.1.7
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 实体（单板）内存利用率，0~100。
+    description_en: Per-entity (board) memory usage, 0..100.
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [huawei]
+    promql:
+      - desc_zh: 每台华为设备最高内存利用率
+        desc_en: Max memory usage per Huawei device
+        expr: max by (instance) (hwEntityMemUsage)
+      - desc_zh: 7 天内存增长趋势预测（24 小时后）
+        desc_en: Memory usage predicted 24h ahead from a 7d trend
+        expr: predict_linear(hwEntityMemUsage[7d], 86400)
+
+  - name: hwEntityMemUsageThreshold
+    oid: 1.3.6.1.4.1.2011.5.25.31.1.1.1.1.8
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 设备上配置的内存告警阈值。
+    description_en: Memory alarm threshold configured on the device.
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [huawei]
+    promql: []
+
+  - name: hwEntityTemperature
+    oid: 1.3.6.1.4.1.2011.5.25.31.1.1.1.1.11
+    oid_verified: true
+    type: gauge
+    unit: celsius
+    description_zh: 实体温度（摄氏度）。不带温度传感器的实体返回 0。
+    description_en: Entity temperature in Celsius; 0 if no sensor.
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [huawei]
+    promql:
+      - desc_zh: 每台设备最高温度
+        desc_en: Hottest entity per device
+        expr: max by (instance) (hwEntityTemperature)
+      - desc_zh: 距离设备高温阈值不足 5 度的实体
+        desc_en: Entities within 5°C of their high threshold
+        expr: hwEntityTemperature >= ((hwEntityTemperatureThreshold > 0) - 5)
+
+  - name: hwEntityTemperatureThreshold
+    oid: 1.3.6.1.4.1.2011.5.25.31.1.1.1.1.12
+    oid_verified: true
+    type: gauge
+    unit: celsius
+    description_zh: 实体高温告警阈值（摄氏度），0 表示不支持。
+    description_en: High temperature threshold in Celsius; 0 = unsupported.
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [huawei]
+    promql: []
+
+  - name: hwEntityFanState
+    oid: 1.3.6.1.4.1.2011.5.25.31.1.1.10.1.7
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: normal, 2: abnormal}
+    description_zh: 风扇状态，1=正常，2=异常。属于 hwFanStatusTable，索引是槽位和风扇号，不是 entPhysicalIndex。
+    description_en: Fan state, 1=normal, 2=abnormal. hwFanStatusTable, indexed by slot and fan number.
+    labels: [hwEntityFanSlot, hwEntityFanSn]
+    vendors: [huawei]
+    promql:
+      - desc_zh: 异常风扇
+        desc_en: Abnormal fans
+        expr: hwEntityFanState == 2
+      - desc_zh: 每台设备异常风扇数
+        desc_en: Abnormal fan count per device
+        expr: count by (instance) (hwEntityFanState == 2)
+
+  - name: hwEntityFanSpeed
+    oid: 1.3.6.1.4.1.2011.5.25.31.1.1.10.1.5
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 风扇转速占最大转速的百分比。持续 100% 往往说明机房温度过高或风道堵塞。
+    description_en: Fan speed as percent of max. Sustained 100% suggests hot room or blocked airflow.
+    labels: [hwEntityFanSlot, hwEntityFanSn]
+    vendors: [huawei]
+    promql:
+      - desc_zh: 转速持续高于 90% 的风扇
+        desc_en: Fans running above 90% for 30m
+        expr: min_over_time(hwEntityFanSpeed[30m]) > 90
+
+  - name: hwEntityPwrState
+    oid: 1.3.6.1.4.1.2011.5.25.31.1.1.18.1.6
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: supply, 2: notSupply, 3: sleep, 4: unknown}
+    description_zh: 电源模块供电状态，1=正常供电，2=不供电（故障或断电），3=休眠。属于 hwPwrStatusTable，索引是槽位和电源号。
+    description_en: PSU state, 1=supply, 2=notSupply, 3=sleep. hwPwrStatusTable, indexed by slot and PSU number.
+    labels: [hwEntityPwrSlot, hwEntityPwrSn]
+    vendors: [huawei]
+    promql:
+      - desc_zh: 不供电的电源模块
+        desc_en: PSUs not supplying power
+        expr: hwEntityPwrState == 2
+
+  - name: hwSecStatMonTotalSess
+    oid: 1.3.6.1.4.1.2011.5.25.11.1.2.1.4
+    oid_verified: true
+    type: gauge
+    unit: sessions
+    description_zh: USG 防火墙当前并发会话总数（HUAWEI-SECSTAT-MIB）。MIB 已核实，USG6000E 系列是否支持未核实。
+    description_en: Current concurrent sessions on USG firewalls (HUAWEI-SECSTAT-MIB). MIB verified; USG6000E support unverified.
+    labels: []
+    vendors: [huawei]
+    promql:
+      - desc_zh: 每台华为防火墙当前会话数
+        desc_en: Current sessions per Huawei firewall
+        expr: sum by (instance) (hwSecStatMonTotalSess)
+      - desc_zh: 会话数占容量比例（容量来自台账生成的 rst_firewall_session_capacity）
+        desc_en: Session usage vs capacity (capacity from inventory-generated rst_firewall_session_capacity)
+        expr: sum by (instance) (hwSecStatMonTotalSess) / on(instance) rst_firewall_session_capacity
+      - desc_zh: 7 天趋势预测 30 天后的会话数
+        desc_en: Sessions predicted 30 days ahead from a 7d trend
+        expr: predict_linear(hwSecStatMonTotalSess[7d], 30 * 86400)
+    notes_zh: 设备不通过 SNMP 暴露会话上限，容量需要来自台账。没有可轮询的新建速率对象。
+    notes_en: No session limit over SNMP; capacity comes from the inventory. No pollable new-session rate object.
+
+  - name: hwSecStatMonTcpSess
+    oid: 1.3.6.1.4.1.2011.5.25.11.1.2.1.6
+    oid_verified: true
+    type: gauge
+    unit: sessions
+    description_zh: USG 当前 TCP 会话数。
+    description_en: Current TCP sessions on USG.
+    labels: []
+    vendors: [huawei]
+    promql: []
+
+  - name: hwSecStatMonUdpSess
+    oid: 1.3.6.1.4.1.2011.5.25.11.1.2.1.7
+    oid_verified: true
+    type: gauge
+    unit: sessions
+    description_zh: USG 当前 UDP 会话数。UDP 占比异常高常见于 DNS 放大、UDP Flood 或 UDP 老化时间过长。
+    description_en: Current UDP sessions on USG; an unusually high share points to DNS/UDP floods or long UDP timeouts.
+    labels: []
+    vendors: [huawei]
+    promql:
+      - desc_zh: UDP 会话占比
+        desc_en: UDP share of sessions
+        expr: hwSecStatMonUdpSess / hwSecStatMonTotalSess
+
+  - name: hwVgmpGroupCfgState
+    oid: 1.3.6.1.4.1.2011.5.25.122.2.1.1.10
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: nouse, 2: init, 3: master, 4: slave, 5: master2slave, 6: slave2master, 7: max}
+    description_zh: USG 双机热备（HRP）的 VGMP 组状态，3=master（主），4=slave（备），5/6 为切换中。两台都是 3 即双主。值变化说明发生了主备切换。HRP 没有公开 MIB，这是旧的 HUAWEI-VGMP-MIB，可信度中等。
+    description_en: VGMP group state for USG HRP; 3=master, 4=slave, 5/6 transitioning. Both 3 = split brain. Legacy HUAWEI-VGMP-MIB, medium confidence.
+    labels: [hwVgmpGroupCfgID]
+    vendors: [huawei]
+    promql:
+      - desc_zh: 当前为主的华为防火墙
+        desc_en: Huawei firewalls currently master
+        expr: hwVgmpGroupCfgState == 3
+      - desc_zh: 过去 1 小时发生过主备切换
+        desc_en: HRP role changed in the last hour
+        expr: changes(hwVgmpGroupCfgState[1h]) > 0

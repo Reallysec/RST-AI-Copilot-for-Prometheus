@@ -1,0 +1,131 @@
+# Check Point（第二档：CPU、内存、温度、会话数）。CHECKPOINT-MIB（Gaia）。
+# 命名：snmp_exporter generator 默认规则；已与 lab（2026-10-05）核对，可信度高。
+source: CHECKPOINT-MIB
+snmp_exporter_modules: [checkpoint]
+naming_basis: generator_default_inferred
+needs_lab_alignment: false
+lab_confidence: high
+vendors: [checkpoint]
+tier: 2
+applies_to: Check Point 安全网关（Gaia R80/R81）
+common_labels:
+  sensorsTemperatureName: 温度传感器名（lookup）/ temperature sensor name via lookup
+
+metrics:
+  - name: procUsage
+    oid: 1.3.6.1.4.1.2620.1.6.7.2.4
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 整机 CPU 利用率。
+    description_en: Overall CPU usage.
+    labels: []
+    vendors: [checkpoint]
+    promql:
+      - desc_zh: Check Point CPU
+        desc_en: Check Point CPU
+        expr: procUsage
+
+  - name: memTotalReal64
+    oid: 1.3.6.1.4.1.2620.1.6.7.4.3
+    oid_verified: true
+    type: gauge
+    unit: bytes
+    description_zh: 物理内存总量。
+    description_en: Total physical memory.
+    labels: []
+    vendors: [checkpoint]
+    promql:
+      - desc_zh: 内存使用率
+        desc_en: Memory usage ratio
+        expr: memActiveReal64 / memTotalReal64
+
+  - name: memActiveReal64
+    oid: 1.3.6.1.4.1.2620.1.6.7.4.4
+    oid_verified: true
+    type: gauge
+    unit: bytes
+    description_zh: 已用（活动）物理内存。
+    description_en: Active (used) physical memory.
+    labels: []
+    vendors: [checkpoint]
+    promql: []
+
+  - name: sensorsTemperatureValue
+    oid: 1.3.6.1.4.1.2620.1.6.7.8.1.1.3
+    mib_object: CHECKPOINT-MIB::tempertureSensorValue
+    oid_verified: true
+    type: gauge
+    unit: celsius
+    description_zh: 温度传感器读数，仅硬件 appliance 有。MIB 中为字符串，lab 的 generator 已用 regex_extracts 转成数值，指标名不变。
+    description_en: Temperature reading (appliances only). A string in the MIB, converted with regex_extracts; name unchanged.
+    labels: [tempertureSensorIndex, tempertureSensorName]
+    vendors: [checkpoint]
+    promql:
+      - desc_zh: 每台网关最高温度
+        desc_en: Hottest sensor per gateway
+        expr: max by (instance) (sensorsTemperatureValue)
+
+  - name: fwNumConn
+    oid: 1.3.6.1.4.1.2620.1.1.25.3
+    oid_verified: true
+    type: gauge
+    unit: connections
+    description_zh: 当前连接数。
+    description_en: Current connections.
+    labels: []
+    vendors: [checkpoint]
+    promql:
+      - desc_zh: 连接表使用率（fwConnTableLimit 为 0 表示自动扩展，需用台账容量）
+        desc_en: Connection table usage (limit 0 = automatic; use inventory capacity)
+        expr: fwNumConn / (fwConnTableLimit > 0)
+
+  - name: fwConnTableLimit
+    oid: 1.3.6.1.4.1.2620.1.1.25.10
+    oid_verified: true
+    type: gauge
+    unit: connections
+    description_zh: 连接表上限；0 表示自动（R80.10 以后的默认值）。
+    description_en: Connection table limit; 0 = automatic (default since R80.10).
+    labels: []
+    vendors: [checkpoint]
+    promql: []
+
+  - name: fwPeakNumConn
+    oid: 1.3.6.1.4.1.2620.1.1.25.4
+    oid_verified: true
+    type: gauge
+    unit: connections
+    description_zh: 连接数峰值。
+    description_en: Peak connections.
+    labels: []
+    vendors: [checkpoint]
+    promql: []
+
+  - name: multiProcUsage
+    oid: 1.3.6.1.4.1.2620.1.6.7.5.1.5
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 每个 CPU 核的利用率。整机 procUsage 不高但单核打满时，说明流量集中在少数核（如大象流）。
+    description_en: Per-core CPU usage; a single hot core with moderate procUsage suggests elephant flows.
+    labels: [multiProcIndex]
+    vendors: [checkpoint]
+    promql:
+      - desc_zh: 每台网关最忙的核
+        desc_en: Busiest core per gateway
+        expr: max by (instance) (multiProcUsage)
+
+  - name: haState
+    oid: 1.3.6.1.4.1.2620.1.5.6
+    oid_verified: true
+    type: gauge
+    unit: info
+    description_zh: ClusterXL HA 状态字符串（active/standby），值恒为 1，状态在同名 label 中。切换检测方法同 panSysHAState。
+    description_en: ClusterXL HA state string in the haState label (value 1); detect changes like panSysHAState.
+    labels: [haState]
+    vendors: [checkpoint]
+    promql:
+      - desc_zh: 过去 10 分钟 HA 状态变化过
+        desc_en: HA state changed in the last 10 minutes
+        expr: count by (instance) (count_over_time(haState[10m])) > 1

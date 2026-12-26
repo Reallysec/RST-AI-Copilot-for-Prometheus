@@ -1,0 +1,70 @@
+# HOST-RESOURCES-MIB (RFC 2790) — 通用设备资源。
+# 命名依据：snmp_exporter generator 输出；默认 generator.yml 的 hrDevice / hrStorage / hrSystem 模块。
+# 网络设备支持情况不一：Cisco NX-OS、部分华为/H3C 机型支持；多数交换机应优先用厂商私有 MIB（见 huawei/h3c/cisco.yaml）。
+source: HOST-RESOURCES-MIB
+snmp_exporter_modules: [hrDevice, hrStorage]
+naming_basis: standard
+needs_lab_alignment: false
+vendors: [generic]
+common_labels:
+  instance: 设备地址 / device address
+  hrDeviceIndex: 设备表索引（CPU 等）/ hrDeviceTable index
+  hrDeviceDescr: 设备描述（需配置 lookup；lab 未配置，不要依赖）/ device description, needs a lookup (not configured in the lab)
+  hrStorageIndex: 存储表索引 / hrStorageTable index
+  hrStorageDescr: 存储描述，如 "Physical memory"、"/bootflash"（由 lookup 加入）/ storage description, added by lookup
+
+metrics:
+  - name: hrProcessorLoad
+    oid: 1.3.6.1.2.1.25.3.3.1.2
+    type: gauge
+    unit: percent
+    description_zh: 每个 CPU 核最近 1 分钟平均负载百分比（0~100）。
+    description_en: Per-processor average load over the last minute, percent (0..100).
+    labels: [hrDeviceIndex]
+    vendors: [generic, cisco]
+    promql:
+      - desc_zh: 每台设备 CPU 平均利用率
+        desc_en: Average CPU load per device
+        expr: avg by (instance) (hrProcessorLoad)
+      - desc_zh: 单核最高利用率（发现单核打满）
+        desc_en: Hottest core per device
+        expr: max by (instance) (hrProcessorLoad)
+
+  - name: hrStorageSize
+    oid: 1.3.6.1.2.1.25.2.3.1.5
+    type: gauge
+    unit: allocation_units
+    description_zh: 存储总容量，单位是 hrStorageAllocationUnits（不是字节）。
+    description_en: Storage size in allocation units (not bytes).
+    labels: [hrStorageIndex, hrStorageDescr]
+    vendors: [generic, cisco]
+    promql:
+      - desc_zh: 总容量（字节）
+        desc_en: Total size in bytes
+        expr: hrStorageSize * hrStorageAllocationUnits
+
+  - name: hrStorageUsed
+    oid: 1.3.6.1.2.1.25.2.3.1.6
+    type: gauge
+    unit: allocation_units
+    description_zh: 已用容量，单位是 hrStorageAllocationUnits。
+    description_en: Used storage in allocation units.
+    labels: [hrStorageIndex, hrStorageDescr]
+    vendors: [generic, cisco]
+    promql:
+      - desc_zh: 内存使用率（按描述过滤，描述因厂商而异）
+        desc_en: Memory usage ratio (filter by description; varies by vendor)
+        expr: hrStorageUsed{hrStorageDescr=~"(?i).*(physical memory|ram).*"} / hrStorageSize
+      - desc_zh: 各存储使用率
+        desc_en: Usage ratio of every storage entry
+        expr: hrStorageUsed / (hrStorageSize > 0)
+
+  - name: hrStorageAllocationUnits
+    oid: 1.3.6.1.2.1.25.2.3.1.4
+    type: gauge
+    unit: bytes
+    description_zh: 每个分配单元的字节数。
+    description_en: Bytes per allocation unit.
+    labels: [hrStorageIndex, hrStorageDescr]
+    vendors: [generic, cisco]
+    promql: []

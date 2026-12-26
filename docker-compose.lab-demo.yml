@@ -1,0 +1,99 @@
+# Network-lab demo overlay for the DEPLOYMENT stack (docker-compose.prod.yml).
+#
+# Adds what a customer site would already have — Prometheus, Alertmanager,
+# Grafana — plus the simulated network from lab/ (snmpsim devices,
+# snmp_exporter, blackbox_exporter), and points the gateway at them. For demos,
+# PoCs and trainings on a host with no network devices of its own. Not for a
+# customer production install: there the gateway talks to THEIR Prometheus.
+#
+# From the unpacked bundle / repo root, after ./deploy.sh has written .env
+# (leave the data-source questions blank — this file fills them in):
+#
+#   docker compose -f docker-compose.prod.yml -f docker-compose.lab-demo.yml up -d --build
+#   open https://<CADDY_SITE_ADDRESS>/v2/            (Copilot)
+#   open http://<host>:23000/                         (Grafana, anonymous viewer)
+#
+# --build is needed once: the lab's snmpsim image is built from lab/sim. Fault
+# scenarios (link down, saturation, …): `sh lab/scenario.sh on <scenario>`, see
+# lab/README.md. The lab is referenced, never modified, from here.
+#
+# `include` resolves lab/'s relative paths against lab/ itself, so LAB_DIR is
+# not needed. The lab's own lab-prometheus / lab-alertmanager start too (host
+# ports 19090 / 19093, change with LAB_PROMETHEUS_PORT / LAB_ALERTMANAGER_PORT;
+# this machine only: they have no login, and Grafana is admin/admin. To open them
+# to the network set LAB_BIND=0.0.0.0 and GRAFANA_ADMIN_PASSWORD);
+# the gateway uses the `prometheus` below, which also evaluates the rule pack.
+
+include:
+  - path: lab/docker-compose.lab.yml
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0          # >= 2.43 for scrape_config_files
+    container_name: rst-ai-copilot-for-prometheus-demo-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle               # the alert-rules flow hot-reloads
+    volumes:
+      - ./deploy/lab-demo/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./lab/prometheus:/etc/prometheus/lab:ro
+      - ./app/backend/content/network/rule_pack:/etc/prometheus/rules/pack:ro
+      - demo_prom_rules:/etc/prometheus/rules/copilot
+      - demo_prom_data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: rst-ai-copilot-for-prometheus-demo-alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      # Routes to a no-op receiver: alert routing is Alertmanager's job at a
+      # real site; the Copilot only reads alerts and manages silences.
+      - ./deploy/dev/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - demo_am_data:/alertmanager
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: rst-ai-copilot-for-prometheus-demo-grafana
+    restart: unless-stopped
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - "${LAB_BIND:-127.0.0.1}:${LAB_DEMO_GRAFANA_PORT:-23000}:3000"
+    volumes:
+      - ./deploy/dev/grafana/provisioning:/etc/grafana/provisioning:ro
+      - demo_grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  gateway:
+    environment:
+      - PROMETHEUS_URL=http://prometheus:9090
+      - ALERTMANAGER_URL=http://alertmanager:9093
+      # Browser-facing: the analyst's browser follows Grafana links.
+      - GRAFANA_URL=${LAB_DEMO_GRAFANA_URL:-http://localhost:23000}
+      - GRAFANA_DATASOURCE_UID=prometheus
+      - RST_PROM_RULES_DIR=/app/state/prom-rules
+    volumes:
+      - demo_prom_rules:/app/state/prom-rules
+    depends_on:
+      prometheus:
+        condition: service_healthy
+
+volumes:
+  demo_prom_rules:
+  demo_prom_data:
+  demo_am_data:
+  demo_grafana_data:

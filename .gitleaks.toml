@@ -1,0 +1,8 @@
+title = "RST AI Copilot for Prometheus"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "A switch model in the lab's simulated inventory (lab/sim/labgen.py)"
+regexes = ['''^RG-S2910-48GT4XS-E$''']

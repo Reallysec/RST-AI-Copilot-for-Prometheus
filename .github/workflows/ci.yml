@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: rst
+          POSTGRES_PASSWORD: rst
+          POSTGRES_DB: rst
+        ports: ["15433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rst" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: app/requirements.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m pytest backend/tests/ -q
+        env:
+          RST_TEST_PG_URL: postgresql://rst:rst@localhost:15433/rst
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
+      - run: npm ci
+      - run: npx eslint .
+      - run: npx vitest run
+      - run: npm run build
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg BACKEND_STAGE=backend-plain -t gateway:ci .
+      - run: bash scripts/smoke_open_source_image.sh gateway:ci
+
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash deploy/test_rst_update.sh
+      - run: bash scripts/test_install.sh
+      - run: python3 scripts/spdx.py --check

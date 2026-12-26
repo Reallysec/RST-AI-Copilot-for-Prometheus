@@ -1,7 +1,7 @@
 # 部署文档 — RST AI Copilot for Prometheus
 
 面向实施 / 运维。本文是**权威部署指南**；备份细节见 [`BACKUP.md`](BACKUP.md)，许可条款见
-[`EULA.md`](EULA.md)。English: [`DEPLOYMENT.en.md`](DEPLOYMENT.en.md)。
+[`LICENSE`](../LICENSE) 和 [`LICENSE-COMMERCIAL.md`](../LICENSE-COMMERCIAL.md)。English: [`DEPLOYMENT.en.md`](DEPLOYMENT.en.md)。
 
 > 0.1.0 是预览版，用于演示和试点。
 
@@ -11,9 +11,9 @@
 
 - **定位**：网络运维 AI 副驾。设备是交换机、路由器、防火墙，指标由 snmp_exporter（SNMP）和
   blackbox_exporter（ICMP / TCP / HTTP 探测）采集进 Prometheus。
-- **形态**：仅 Docker。网关 + PostgreSQL（pgvector）+ Caddy 三个容器；许可门控和付费引擎已 Cython 编译进镜像。
+- **形态**：仅 Docker。网关 + PostgreSQL（pgvector）+ Caddy 三个容器；官方镜像里还带有编译后的企业版模块，没有许可证时保持锁定。
 - **不带 Prometheus**：连接客户**已有的 Prometheus、Alertmanager**，Grafana 可选（只用于跳转链接）。
-- **版本**：同一个交付包。不激活即免费社区版（1 个用户）；专业版 / 企业版在界面上激活（§10）。
+- **版本**：同一个交付包。不激活即免费的开源版，不限用户数；企业版在界面上激活（§10）。
 - **默认单副本、网关自带登录**；多用户和 SSO 见 §13。
 
 ```
@@ -23,7 +23,7 @@
                                                        ├─▶ 客户 Prometheus:9090 / Alertmanager:9093
                                                        ├─▶ 大模型端点(火山方舟 / 自建模型):443
                                                        ├─▶ 通知渠道(飞书 / 钉钉 / 企业微信 / 邮件 / Webhook)
-                                                       └─▶ license.reallysec.com:443(激活 / 心跳 / 更新)
+                                                       └─▶ license.reallysec.com:443(仅在线激活的企业版)
 ```
 
 容器：`rst-ai-copilot-for-prometheus-gateway`、`rst-ai-copilot-for-prometheus-postgres`、`rst-ai-copilot-for-prometheus-caddy`。
@@ -44,7 +44,7 @@
 | 采集 | snmp_exporter、blackbox_exporter（厂商识别靠 `sysObjectID`，见 §8） |
 | 大模型 | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`：火山方舟、任意 OpenAI 兼容端点、自建 vLLM / Ollama |
 | 访问名 | **域名或 IP** 均可（见 §3）；证书默认自签名 |
-| License | 社区版不需要；专业版 / 企业版在界面上激活（§10） |
+| License | 开源版不需要；企业版在界面上激活（§10） |
 
 ---
 
@@ -204,8 +204,7 @@ curl -k https://copilot.corp.local/readyz      # 看 db / prometheus
 网络内容包的指标名、标签按 `deploy/snmp_exporter/snmp.yml` 编写（官方 generator 基于公开 MIB 生成，模块名与
 `vendors.yaml` 一致）。客户的 snmp_exporter 请直接用这份配置（另建 `auths.yml` 放团体字/SNMPv3），按设备类型选模块；
 需要加厂商 MIB 时在客户环境重新生成。深信服 AF 没有公开 MIB，`sangfor.snmp.yml` 是未核实的占位模块，需从 AF
-「系统设置 → 下载 MIB 库」导出 MIB 后重新生成。步骤见 `deploy/snmp_exporter/README.md`，核对记录见
-`docs/MIB-VERIFICATION.md`。
+「系统设置 → 下载 MIB 库」导出 MIB 后重新生成。步骤见 `deploy/snmp_exporter/README.md`。
 
 **Alertmanager**
 
@@ -226,20 +225,21 @@ curl -k https://copilot.corp.local/readyz      # 看 db / prometheus
 
 ## 10. License 激活（绑本机）
 
-**社区版不需要激活**：装好即可用（1 个用户）。专业版 / 企业版 / 试用按下面做。
+**开源版不需要激活**，装好即可用。企业版或试用按下面做。
 
 以 **admin** 登录 `https://<地址>/v2/` → 侧栏 **产品激活**（`/v2/license`）。只有管理员能激活：
 
 **在线激活**（默认，需出站 `license.reallysec.com:443`）：
 
 1. 「在线激活」页签里粘贴 license key。
-2. 点 **激活** → 状态变为「有效」。许可自动绑定本机主机指纹。
+2. 阅读《企业版商业许可协议》并勾选同意。
+3. 点 **激活** → 状态变为「有效」。许可自动绑定本机主机指纹。
 
 **离线激活**（企业版，离线主机全程不联网）：
 
 1. 切到「离线激活」页签，复制 **主机指纹**。
 2. 把指纹交给厂商，拿回绑定该指纹的离线 license 文件（`.lic`）。
-3. 上传该文件 → **激活**，本地校验后解锁。
+3. 上传该文件，勾选同意商业许可协议 → **激活**，本地校验后解锁。
 
 > ⚠️ **永不重建 `state/machine-id` / `state/server_guid`** —— 换文件 = 换硬件，license 要重激活。
 
@@ -270,7 +270,7 @@ docker compose -f docker-compose.prod.yml up -d gateway
 
 - **报表**（`/v2/reports`）：网络运维日报、周报，包含告警概况、利用率 TOP 链路、错包 / 丢包、设备可用率、
   容量风险和 AI 调查结论摘要。可随时生成，也可定时生成；历史归档在 PostgreSQL，可导出。
-  报表整页属于专业版（`reports`），社区版看到的是锁定页。
+  定时报表需要企业版许可（`scheduled_reports`）。
   容量风险一节：许可不含容量预测（`capacity_forecast`）时只列当前利用率排行；含时按报表周期（日报 1 天、周报 7 天、月报 30 天）拟合趋势并外推，
   历史数据不足拟合窗口的对象标「数据不足」，不出预测。
 - 通知目标的「订阅 AI 调查结论」与「接收升级推送」是两个独立开关：前者收调查结论，后者收分诊里升级的告警聚类。
@@ -283,7 +283,7 @@ docker compose -f docker-compose.prod.yml up -d gateway
 
 ## 13. 多用户与 SSO
 
-社区版只有 1 个用户（admin）。专业版和企业版许可带席位数 `max_users`，网关把**启用中**的账号数卡在这个数以内。
+两个版本都不限用户数。SSO 是企业版功能。
 
 两条路，按客户有没有 IdP 选一条，**不要同时开**。
 
@@ -337,9 +337,9 @@ RST_RBAC_VIEWER_GROUPS=auditors
 PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里设 `RST_AUDIT_ENABLED=false` 关闭（也接受 `0` / `no`），
 然后 `docker compose up -d` 重建网关容器生效。未配置数据库时审计不写入。
 
-**EULA 确认**：每个账号（含 SSO 用户）首次登录及 EULA 版本变更后须勾选同意，否则业务接口返回 403；同意记录
-（账号、时间、版本）存在 PostgreSQL 表 `rst_eula_acceptances`，并写一条 `eula_accept` 审计事件。没有逐个用户身份时
-（只用运维令牌）由管理员代表整个安装实例同意一次。
+**许可协议**：开源版不要求任何人同意协议。激活许可证时，管理员须先同意《企业版商业许可协议》；谁在什么时间同意了哪个
+版本，记录在 `gateway_state` 卷的 `license_acceptances.jsonl`，并写一条 `license_terms_accept` 审计事件。管理员可以从
+`GET /api/admin/license/acceptances` 导出全部记录，包括 0.2.x 的 EULA 同意记录。
 
 ---
 
@@ -348,6 +348,12 @@ PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里�
 **换包升级**（离线主机也适用）：新版交付包解压到**同一个安装目录**后重跑 `deploy.sh`，选「保留现有 .env」，
 它会加载新镜像并把 `GATEWAY_IMAGE_TAG` 改成新版本。`.env`、`state/` 和数据卷都保留，指纹不变，不用重新激活。
 数据库表结构由网关启动时的迁移自动升级。
+升级前先看说明：解压后执行 `bash ./deploy.sh --notes`，会列出从当前版本到新版本之间每一版的变化，
+「升级前请注意」合并在最上面，不做任何改动。直接跑 `deploy.sh` 也会先显示同样的内容。
+
+**更新记录**：「设置 → 在线更新」保留最近三次更新（在线、离线包、命令行都算）的时间、结果和更新内容，
+失败的写明原因和更新后运行的版本。记录由宿主机脚本写在 `.updater/public/history/`，只读挂进网关；
+脚本没有权限写时，网关只会记下版本变了，没有操作人。
 
 **从 0.1.x 升级到 0.2.0（一次性，手动）**：0.2.0 起产品的交付包、包内目录、镜像和容器统一改名为
 `RST-AI-Copilot-for-Prometheus-*` / `rst-ai-copilot-for-prometheus-*`，0.1.x 的网关按旧文件名找包，**在线更新到不了 0.2.0**。
@@ -367,7 +373,7 @@ PostgreSQL，在「审计日志」页查看。确实不需要时在 `.env` 里�
    `./release/staging`。
 2. **主机侧**（安装）：
    ```bash
-   bash deploy/rst-update.sh           # 载暂存镜像 → 切 GATEWAY_IMAGE_TAG → 健康探测
+   bash deploy/rst-update.sh           # 显示更新说明并确认 → 载暂存镜像 → 切 GATEWAY_IMAGE_TAG → 健康探测（--yes 不询问）
    bash deploy/rst-update.sh --rollback # 回上一版
    ```
    `/healthz` 连续 3 次 200 才算成功，否则**自动回滚**。脚本会把交付包里的 compose 文件和 Caddyfile 一并换成新版

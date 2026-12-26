@@ -1,0 +1,350 @@
+# Cisco 私有 MIB：CISCO-PROCESS-MIB（CPU）、CISCO-MEMORY-POOL-MIB（内存）、CISCO-ENVMON-MIB（交换机/路由器温度/风扇/电源）、
+# CISCO-ENTITY-SENSOR-MIB + CISCO-ENTITY-FRU-CONTROL-MIB（ASA 温度/风扇/电源；交换机/路由器的光模块收发光功率与阈值）、
+# CISCO-FIREWALL-MIB（ASA 连接数、故障切换）。
+# 命名：snmp_exporter generator 默认规则，与官方 cisco_device 模块一致。已与 lab（2026-10-05）核对。
+# 模块拆分：交换机/路由器用 cisco；ASA 用 cisco_asa（不含 ENVMON，ASA 不支持）。
+source: [CISCO-PROCESS-MIB, CISCO-MEMORY-POOL-MIB, CISCO-ENVMON-MIB, CISCO-ENTITY-SENSOR-MIB, CISCO-ENTITY-FRU-CONTROL-MIB, CISCO-FIREWALL-MIB]
+snmp_exporter_modules: [cisco, cisco_asa]
+naming_basis: generator_default_inferred
+needs_lab_alignment: false
+lab_confidence: high
+vendors: [cisco]
+applies_to: Catalyst（IOS/IOS-XE）、Nexus（NX-OS，ENVMON 部分支持有限）、ISR/ASR 路由器、ASA 防火墙
+common_labels:
+  cpmCPUTotalIndex: CPU 表索引 / CPU table index
+  ciscoMemoryPoolType: 内存池类型索引，1=processor，2=io（lab 未配置 ciscoMemoryPoolName lookup，按类型过滤）/ pool type index, 1=processor, 2=io
+  entPhysicalName: ASA 传感器/电源名（lookup），如 "TEMP 1"、"FAN 2"、"PWR 1" / ASA sensor or PSU name via lookup
+  ciscoEnvMonTemperatureStatusDescr: 温度传感器描述（lookup）/ temperature sensor description
+  ciscoEnvMonFanStatusDescr: 风扇描述（lookup）/ fan description
+  ciscoEnvMonSupplyStatusDescr: 电源描述（lookup）/ PSU description
+
+metrics:
+  - name: cpmCPUTotal5minRev
+    oid: 1.3.6.1.4.1.9.9.109.1.1.1.1.8
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 过去 5 分钟 CPU 平均利用率（0~100），由设备自己算好，告警首选。
+    description_en: CPU busy percentage averaged over 5 minutes (computed on device). Preferred for alerting.
+    labels: [cpmCPUTotalIndex]
+    vendors: [cisco]
+    promql:
+      - desc_zh: 每台 Cisco 设备 5 分钟 CPU
+        desc_en: 5-minute CPU per Cisco device
+        expr: max by (instance) (cpmCPUTotal5minRev)
+      - desc_zh: CPU 超过 80% 的设备
+        desc_en: Devices with CPU > 80%
+        expr: cpmCPUTotal5minRev > 80
+
+  - name: cpmCPUTotal1minRev
+    oid: 1.3.6.1.4.1.9.9.109.1.1.1.1.7
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 过去 1 分钟 CPU 平均利用率。
+    description_en: CPU busy percentage over 1 minute.
+    labels: [cpmCPUTotalIndex]
+    vendors: [cisco]
+    promql: []
+
+  - name: cpmCPUTotal5secRev
+    oid: 1.3.6.1.4.1.9.9.109.1.1.1.1.6
+    oid_verified: true
+    type: gauge
+    unit: percent
+    description_zh: 过去 5 秒 CPU 利用率，波动大，不适合直接告警。
+    description_en: CPU busy over 5 seconds; noisy, avoid for alerting.
+    labels: [cpmCPUTotalIndex]
+    vendors: [cisco]
+    promql: []
+
+  - name: cpmCPUMemoryUsed
+    oid: 1.3.6.1.4.1.9.9.109.1.1.1.1.12
+    oid_verified: true
+    type: gauge
+    unit: kilobytes
+    description_zh: CPU 所在系统已用内存（KB）。IOS-XE / NX-OS 上比 MEMORY-POOL 更准确。
+    description_en: System memory used in KB (IOS-XE / NX-OS); more accurate than MEMORY-POOL there.
+    labels: [cpmCPUTotalIndex]
+    vendors: [cisco]
+    promql:
+      - desc_zh: 系统内存使用率
+        desc_en: System memory usage ratio
+        expr: cpmCPUMemoryUsed / (cpmCPUMemoryUsed + cpmCPUMemoryFree)
+
+  - name: cpmCPUMemoryFree
+    oid: 1.3.6.1.4.1.9.9.109.1.1.1.1.13
+    oid_verified: true
+    type: gauge
+    unit: kilobytes
+    description_zh: CPU 所在系统空闲内存（KB）。
+    description_en: System memory free in KB.
+    labels: [cpmCPUTotalIndex]
+    vendors: [cisco]
+    promql: []
+
+  - name: ciscoMemoryPoolUsed
+    oid: 1.3.6.1.4.1.9.9.48.1.1.1.5
+    oid_verified: true
+    type: gauge
+    unit: bytes
+    description_zh: 内存池已用字节数。processor 池（ciscoMemoryPoolType="1"）耗尽会导致路由进程失败。
+    description_en: Bytes used in the memory pool. Exhaustion of the processor pool breaks routing processes.
+    labels: [ciscoMemoryPoolType, ciscoMemoryPoolName]
+    vendors: [cisco]
+    promql:
+      - desc_zh: processor 内存池使用率（百分比）
+        desc_en: Processor pool usage percent
+        expr: 100 * ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} / (ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} + ciscoMemoryPoolFree{ciscoMemoryPoolType="1"})
+      - desc_zh: 过去 7 天 processor 池空闲内存下降速度（字节/天，疑似内存泄漏）
+        desc_en: Processor pool free-memory decline per day over 7d (leak detection)
+        expr: -deriv(ciscoMemoryPoolFree{ciscoMemoryPoolType="1"}[7d]) * 86400
+
+  - name: ciscoMemoryPoolFree
+    oid: 1.3.6.1.4.1.9.9.48.1.1.1.6
+    oid_verified: true
+    type: gauge
+    unit: bytes
+    description_zh: 内存池空闲字节数。
+    description_en: Bytes free in the memory pool.
+    labels: [ciscoMemoryPoolType, ciscoMemoryPoolName]
+    vendors: [cisco]
+    promql: []
+
+  - name: ciscoEnvMonTemperatureStatusValue
+    oid: 1.3.6.1.4.1.9.9.13.1.3.1.3
+    oid_verified: true
+    type: gauge
+    unit: celsius
+    description_zh: 温度传感器读数（摄氏度）。
+    description_en: Temperature sensor reading in Celsius.
+    labels: [ciscoEnvMonTemperatureStatusIndex, ciscoEnvMonTemperatureStatusDescr]
+    vendors: [cisco]
+    promql:
+      - desc_zh: 每台设备最高温度
+        desc_en: Hottest sensor per device
+        expr: max by (instance) (ciscoEnvMonTemperatureStatusValue)
+      - desc_zh: 距设备阈值不足 5 度
+        desc_en: Within 5°C of the device threshold
+        expr: ciscoEnvMonTemperatureStatusValue >= ((ciscoEnvMonTemperatureThreshold > 0) - 5)
+
+  - name: ciscoEnvMonTemperatureThreshold
+    oid: 1.3.6.1.4.1.9.9.13.1.3.1.4
+    oid_verified: true
+    type: gauge
+    unit: celsius
+    description_zh: 设备的高温关机阈值（摄氏度）。
+    description_en: Device shutdown threshold in Celsius.
+    labels: [ciscoEnvMonTemperatureStatusIndex, ciscoEnvMonTemperatureStatusDescr]
+    vendors: [cisco]
+    promql: []
+
+  - name: ciscoEnvMonTemperatureState
+    oid: 1.3.6.1.4.1.9.9.13.1.3.1.6
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: normal, 2: warning, 3: critical, 4: shutdown, 5: notPresent, 6: notFunctioning}
+    description_zh: 温度传感器状态，由设备按自身阈值判定。2=warning，3=critical。
+    description_en: Sensor state judged by the device. 2=warning, 3=critical.
+    labels: [ciscoEnvMonTemperatureStatusIndex, ciscoEnvMonTemperatureStatusDescr]
+    vendors: [cisco]
+    promql:
+      - desc_zh: 温度异常的传感器
+        desc_en: Sensors in warning/critical/shutdown
+        expr: ciscoEnvMonTemperatureState > 1 < 5
+
+  - name: ciscoEnvMonFanState
+    oid: 1.3.6.1.4.1.9.9.13.1.4.1.3
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: normal, 2: warning, 3: critical, 4: shutdown, 5: notPresent, 6: notFunctioning}
+    description_zh: 风扇状态。1=正常；2/3/4/6 视为故障；5=不在位（空槽，不告警）。
+    description_en: Fan state. 1=normal; 2/3/4/6 = fault; 5=notPresent (empty slot).
+    labels: [ciscoEnvMonFanStatusIndex, ciscoEnvMonFanStatusDescr]
+    vendors: [cisco]
+    promql:
+      - desc_zh: 故障风扇
+        desc_en: Faulty fans
+        expr: (ciscoEnvMonFanState > 1 < 5) or ciscoEnvMonFanState == 6
+
+  - name: ciscoEnvMonSupplyState
+    oid: 1.3.6.1.4.1.9.9.13.1.5.1.3
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: normal, 2: warning, 3: critical, 4: shutdown, 5: notPresent, 6: notFunctioning}
+    description_zh: 电源状态。枚举同风扇。双电源设备一个电源未接电时通常为 critical 或 notFunctioning。
+    description_en: PSU state, same enum as fans. An unplugged redundant PSU usually shows critical or notFunctioning.
+    labels: [ciscoEnvMonSupplyStatusIndex, ciscoEnvMonSupplyStatusDescr]
+    vendors: [cisco]
+    promql:
+      - desc_zh: 故障电源
+        desc_en: Faulty PSUs
+        expr: (ciscoEnvMonSupplyState > 1 < 5) or ciscoEnvMonSupplyState == 6
+
+  - name: entSensorType
+    oid: 1.3.6.1.4.1.9.9.91.1.1.1.1.1
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {8: celsius, 10: rpm, 14: dBm, 15: dB}
+    description_zh: 传感器类型（CISCO-ENTITY-SENSOR-MIB）。8=温度，10=风扇转速（ASA），14=dBm（交换机/路由器的光模块收发光功率）。用来区分 entSensorValue / entSensorStatus 的含义。
+    description_en: Sensor type (CISCO-ENTITY-SENSOR-MIB); 8=celsius, 10=rpm (ASA), 14=dBm (transceiver optical power on switches and routers).
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [cisco]
+    promql: []
+
+  - name: entSensorValue
+    oid: 1.3.6.1.4.1.9.9.91.1.1.1.1.4
+    oid_verified: true
+    type: gauge
+    unit: raw (按 entSensorType / Scale / Precision 换算；光功率 dBm = 值 / 10^precision)
+    description_zh: 传感器读数。ASA 是温度/风扇；Catalyst 等交换机的光模块每个端口有两个传感器，entPhysicalName 为「<端口> Receive Power Sensor」（收光）和「<端口> Transmit Power Sensor」（发光），entSensorType=14（dBm），通常 precision=1（读数为 0.1 dBm）。
+    description_en: Sensor reading. ASA temperature/fans; on Catalyst switches every optic has two sensors named "<port> Receive Power Sensor" and "<port> Transmit Power Sensor", entSensorType=14 (dBm), usually precision 1 (tenths of dBm).
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [cisco]
+    promql:
+      - desc_zh: ASA 温度
+        desc_en: ASA temperature
+        expr: entSensorValue and on(instance, entPhysicalIndex) entSensorType == 8
+      - desc_zh: 每个光口的收光功率（dBm）
+        desc_en: Receive optical power per port (dBm)
+        expr: entSensorValue{entPhysicalName=~".+ Receive Power Sensor"} / on(instance, entPhysicalIndex) group_left() (10 ^ entSensorPrecision)
+      - desc_zh: 收光功率最低的 10 个光口
+        desc_en: 10 optics with the lowest receive power
+        expr: bottomk(10, entSensorValue{entPhysicalName=~".+ Receive Power Sensor"} / on(instance, entPhysicalIndex) group_left() (10 ^ entSensorPrecision))
+      - desc_zh: 收光功率过去 1 小时的变化趋势（dB/小时，负数表示在下降）
+        desc_en: Receive power trend over the last hour (dB per hour, negative = falling)
+        expr: deriv(entSensorValue{entPhysicalName=~".+ Receive Power Sensor"}[1h]) * 3600 / on(instance, entPhysicalIndex) group_left() (10 ^ entSensorPrecision)
+
+  - name: entSensorScale
+    oid: 1.3.6.1.4.1.9.9.91.1.1.1.1.2
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {8: milli, 9: units}
+    description_zh: 读数的数量级（9=units，光功率 dBm 一般为 9，无需额外换算）。
+    description_en: Exponent of the reading (9=units; optical dBm sensors are normally 9).
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [cisco]
+    promql: []
+
+  - name: entSensorPrecision
+    oid: 1.3.6.1.4.1.9.9.91.1.1.1.1.3
+    oid_verified: true
+    type: gauge
+    unit: decimal places
+    description_zh: 读数的小数位数。光功率传感器通常为 1，即 entSensorValue 是 0.1 dBm。
+    description_en: Decimal places of the reading; optical sensors are usually 1, i.e. entSensorValue in tenths of dBm.
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [cisco]
+    promql: []
+
+  - name: entSensorThresholdValue
+    oid: 1.3.6.1.4.1.9.9.91.1.2.1.1.4
+    oid_verified: true
+    type: gauge
+    unit: raw (与 entSensorValue 同一编码)
+    description_zh: 设备预置的传感器阈值，与 entSensorValue 编码相同，可直接比较。每个传感器多条，用 entSensorThresholdRelation 区分方向：1/2（小于/小于等于）是低限，3/4 是高限；entSensorThresholdSeverity 区分告警等级（10=minor 预警，20=major 告警）。
+    description_en: Pre-configured sensor thresholds, same encoding as entSensorValue. Several per sensor; entSensorThresholdRelation gives the direction (1/2 = low limits, 3/4 = high limits) and entSensorThresholdSeverity the level (10=minor warning, 20=major alarm).
+    labels: [entPhysicalIndex, entSensorThresholdIndex, entPhysicalName]
+    vendors: [cisco]
+    promql:
+      - desc_zh: 每个光口的收光功率预警下限（dBm）
+        desc_en: Receive power low-warning threshold per optic (dBm)
+        expr: max by (instance, entPhysicalIndex, entPhysicalName) (entSensorThresholdValue{entPhysicalName=~".+ Receive Power Sensor"} and on(instance, entPhysicalIndex, entSensorThresholdIndex) entSensorThresholdRelation <= 2) / on(instance, entPhysicalIndex) group_left() (10 ^ entSensorPrecision)
+
+  - name: entSensorThresholdRelation
+    oid: 1.3.6.1.4.1.9.9.91.1.2.1.1.3
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: lessThan, 2: lessOrEqual, 3: greaterThan, 4: greaterOrEqual, 5: equalTo, 6: notEqualTo}
+    description_zh: 阈值的比较方向：读数 <关系> 阈值 时告警。1/2 为低限，3/4 为高限。
+    description_en: Comparison of the threshold, reading <relation> threshold triggers. 1/2 are low limits, 3/4 high limits.
+    labels: [entPhysicalIndex, entSensorThresholdIndex, entPhysicalName]
+    vendors: [cisco]
+    promql: []
+
+  - name: entSensorThresholdSeverity
+    oid: 1.3.6.1.4.1.9.9.91.1.2.1.1.2
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: other, 10: minor, 20: major, 30: critical}
+    description_zh: 阈值等级。光模块一般有 minor（预警）和 major（告警）高低各一条。
+    description_en: Threshold severity; optics usually carry a minor (warning) and a major (alarm) limit on each side.
+    labels: [entPhysicalIndex, entSensorThresholdIndex, entPhysicalName]
+    vendors: [cisco]
+    promql: []
+
+  - name: entSensorStatus
+    oid: 1.3.6.1.4.1.9.9.91.1.1.1.1.5
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: ok, 2: unavailable, 3: nonoperational}
+    description_zh: ASA 传感器状态。风扇传感器（entSensorType=10）为 3 即风扇故障。
+    description_en: ASA sensor status; a fan sensor (type 10) at 3 means fan failure.
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [cisco]
+    promql:
+      - desc_zh: ASA 风扇故障
+        desc_en: ASA fan failures
+        expr: entSensorStatus == 3 and on(instance, entPhysicalIndex) entSensorType == 10
+
+  - name: cefcFRUPowerOperStatus
+    oid: 1.3.6.1.4.1.9.9.117.1.1.2.1.2
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: offEnvOther, 2: "on", 3: offAdmin, 4: offDenied, 5: offEnvPower, 6: offEnvTemp, 7: offEnvFan, 8: failed, 9: onButFanFail, 10: offCooling, 11: offConnectorRating, 12: onButInlinePowerFail}
+    description_zh: 电源（FRU）运行状态（CISCO-ENTITY-FRU-CONTROL-MIB）。2=on 正常，3=管理关闭，其余都视为故障。注意 lab 用 7 表示故障，真实 MIB 中 failed=8、7=offEnvFan；告警写成「不是 2 也不是 3」，两种取值都能命中。
+    description_en: FRU power state. 2=on, 3=offAdmin, everything else is a fault (lab uses 7 for failed; the real MIB has failed=8, 7=offEnvFan).
+    labels: [entPhysicalIndex, entPhysicalName]
+    vendors: [cisco]
+    promql:
+      - desc_zh: ASA 故障电源
+        desc_en: Failed ASA PSUs
+        expr: cefcFRUPowerOperStatus > 3 or cefcFRUPowerOperStatus == 1
+
+  - name: cfwConnectionStatValue
+    oid: 1.3.6.1.4.1.9.9.147.1.2.2.2.1.5
+    oid_verified: true
+    type: gauge
+    unit: connections
+    description_zh: ASA 连接统计。cfwConnectionStatService="40"（IP 协议）且 cfwConnectionStatType="6"（currentInUse）为当前连接数；Type="7"（high）为开机以来峰值。
+    description_en: ASA connection stats. Service 40 (IP) + Type 6 (currentInUse) = current connections; Type 7 = high-water mark.
+    labels: [cfwConnectionStatService, cfwConnectionStatType]
+    vendors: [cisco]
+    promql:
+      - desc_zh: ASA 当前连接数
+        desc_en: Current ASA connections
+        expr: cfwConnectionStatValue{cfwConnectionStatService="40", cfwConnectionStatType="6"}
+      - desc_zh: 连接数占容量比例
+        desc_en: Connection usage vs capacity
+        expr: sum by (instance) (cfwConnectionStatValue{cfwConnectionStatService="40", cfwConnectionStatType="6"}) / on(instance) rst_firewall_session_capacity
+    notes_zh: 索引 label 在 generator 默认情况下是整数字符串；若 lab 给索引配置了 EnumAsInfo 或 lookup，值会变成 "ip"/"currentInUse"，需对齐。
+    notes_en: Index labels are integer strings by default; enum-mapped index values would change the selectors.
+
+  - name: cfwHardwareStatusValue
+    oid: 1.3.6.1.4.1.9.9.147.1.2.1.1.1.3
+    oid_verified: true
+    type: gauge
+    unit: enum
+    enum: {1: other, 2: up, 3: down, 4: error, 5: overTemp, 6: busy, 7: noMedia, 8: backup, 9: active, 10: standby}
+    description_zh: ASA 硬件/故障切换状态。cfwHardwareType="6"（primaryUnit）和 "7"（secondaryUnit）的值是主备角色：9=active，10=standby，3/4=故障。
+    description_en: ASA hardware / failover status. For cfwHardwareType 6 (primary) and 7 (secondary) 9=active, 10=standby, 3/4=failed.
+    labels: [cfwHardwareType]
+    vendors: [cisco]
+    promql:
+      - desc_zh: ASA 故障切换单元异常
+        desc_en: ASA failover unit down/error
+        expr: cfwHardwareStatusValue{cfwHardwareType=~"6|7"} == 3 or cfwHardwareStatusValue{cfwHardwareType=~"6|7"} == 4
+      - desc_zh: 过去 1 小时主单元角色变化（发生切换）
+        desc_en: Primary unit role changed in the last hour (failover)
+        expr: changes(cfwHardwareStatusValue{cfwHardwareType="6"}[1h]) > 0
+    notes_zh: 未配置 failover 的单机 ASA，secondaryUnit 也可能报 down，需要按台账过滤单机设备。
+    notes_en: Standalone ASAs may report secondaryUnit as down; filter by the inventory label ha="true".

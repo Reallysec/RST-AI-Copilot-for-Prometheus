@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-RST AI Copilot for Prometheus incorporates the third-party components listed below. Each component is licensed to you under its own license, reproduced or referenced here as its license requires. These notices do not grant rights to RST AI Copilot for Prometheus itself, which is licensed separately; see LICENSE.
+RST AI Copilot for Prometheus incorporates the third-party components listed below. Each component is licensed to you under its own license, reproduced or referenced here as its license requires. These notices do not grant rights to RST AI Copilot for Prometheus itself, which is licensed separately; see NOTICE.
 
 Components under the GNU Lesser General Public License (psycopg, psycopg-binary) are used unmodified, as separately installed Python packages in the gateway image; you may replace them with another compatible version. Their source code is available from the links below.
 
@@ -21,7 +21,7 @@ the list for an image is in its package database (Debian:
 | `pgvector/pgvector:pg16` | `postgres:16` (Debian) | PostgreSQL: PostgreSQL License. pgvector: PostgreSQL License. Debian packages under their own licenses, including GPL-2.0 / GPL-3.0 and LGPL (e.g. glibc) | https://www.postgresql.org/about/licence/, https://github.com/pgvector/pgvector, https://sources.debian.org |
 
 The application code in the gateway image is RST AI Copilot for Prometheus itself and
-is licensed under LICENSE; the packages it uses are listed further below.
+is licensed under LICENSE and LICENSE-COMMERCIAL.md (see NOTICE); the packages it uses are listed further below.
 
 ### Written offer for GPL and LGPL source code
 
@@ -34,6 +34,38 @@ Write to opensource@reallysec.com and name the product version and the image.
 The same sources are published by the upstream projects (Debian:
 https://sources.debian.org and https://snapshot.debian.org; Alpine:
 https://gitlab.alpinelinux.org/alpine/aports).
+
+### User interface components copied into the source
+
+`app/frontend/src/components/ui` is derived from shadcn/ui
+(https://github.com/shadcn-ui/ui), modified, under this license:
+
+```text
+MIT License
+
+Copyright (c) 2023 shadcn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+`app/frontend/src/components/reui` comes from ReUI (https://reui.io), some files
+modified; ReUI's license terms apply to them.
 
 
 ## Python packages (gateway image)

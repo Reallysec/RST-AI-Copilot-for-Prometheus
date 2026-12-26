@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Anhui Reallysec Information Technology Ltd.
+"""推理强度（思考模式）跨供应商翻译 + 首字超时 —— 不碰真模型。
+
+盯三件事：
+  1. llm_reasoning 的翻译表：认识的家族发对的参数，不认识的什么都不发；
+     provider 覆盖压过调用方意图。
+  2. 路由把参数真塞进 chat.completions.create；被 400 就去掉参数原地重试。
+  3. generate_dsl_stream 转发 reasoning_content 为 thinking 帧；正文迟迟不出
+     → error 帧带 code=llm_first_token_timeout。
+"""
+from __future__ import annotations
+
+import asyncio
+import sys
+from pathlib import Path
+
+import pytest
+
+_APP = Path(__file__).resolve().parent.parent.parent
+if str(_APP) not in sys.path:
+    sys.path.insert(0, str(_APP))
+
+from backend import llm, llm_reasoning  # noqa: E402
+from backend.llm_router import LLMRouter, Provider  # noqa: E402
+
+
+# ── 1. 翻译表 ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("base_url,model,kind,family", [
+    ("https://ark.cn-beijing.volces.com/api/coding/v3", "ark-code-latest", "openai", "ark"),
+    ("https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-1.6", "openai", "ark"),
+    ("https://api.openai.com/v1", "gpt-5", "openai", "openai"),
+    ("https://api.openai.com/v1", "gpt-4o", "openai", "openai"),
+    ("https://res.openai.azure.com", "my-deployment", "azure", "openai"),
+    ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3-235b", "openai", "dashscope"),
+    ("https://api.deepseek.com", "deepseek-reasoner", "openai", "deepseek"),
+    ("https://api.anthropic.com/v1/", "claude-sonnet-5", "openai", "anthropic"),
+    ("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-2.5-pro", "openai", "gemini"),
+    ("https://openrouter.ai/api/v1", "anything", "openai", "openrouter"),
+    ("http://10.0.0.5:8000/v1", "my-local-model", "openai", "unknown"),
+    ("https://api.minimaxi.com/v1", "MiniMax-M3", "openai", "minimax"),
+    ("https://ark.cn-beijing.volces.com/api/v3", "minimax-m2", "openai", "unknown"),
+])
+def test_detect_family(base_url, model, kind, family):
+    assert llm_reasoning.detect_family(base_url, model, kind) == family
+
+
+def test_minimax_always_splits_reasoning_even_without_a_level():
+    p = Provider(id="mm", base_url="https://api.minimaxi.com/v1", api_key="x",
+                 model="MiniMax-M3")
+    kwargs, level = LLMRouter._with_reasoning(p, {"extra_body": {"a": 1}}, None)
+    assert level is None
+    assert kwargs["extra_body"] == {"a": 1, "reasoning_split": True}
+    assert llm_reasoning.always_params("ark") == {}
+
+
+def test_params_ark_none_disables_thinking():
+    # 方舟认 reasoning_effort（2026-09-18 实测：minimal / low / high 三档都生效）。
+    assert llm_reasoning.params_for("ark", "ark-code-latest", "none") == {"reasoning_effort": "minimal"}
+    assert llm_reasoning.params_for("ark", "ark-code-latest", "low") == {"reasoning_effort": "low"}
+    assert llm_reasoning.params_for("ark", "ark-code-latest", "high") == {"reasoning_effort": "high"}
+
+
+def test_params_openai_only_for_reasoning_models():
+    assert llm_reasoning.params_for("openai", "gpt-5", "none") == {"reasoning_effort": "minimal"}
+    assert llm_reasoning.params_for("openai", "o3", "high") == {"reasoning_effort": "high"}
+    # gpt-4o 收到 reasoning_effort 会 400 —— 什么都不发。
+    assert llm_reasoning.params_for("openai", "gpt-4o", "none") == {}
+
+
+def test_params_unknown_family_sends_nothing():
+    for level in llm_reasoning.LEVELS:
+        assert llm_reasoning.params_for("unknown", "x", level) == {}
+        assert llm_reasoning.params_for("deepseek", "deepseek-chat", level) == {}
+
+
+def test_resolve_provider_override_beats_hint():
+    assert llm_reasoning.resolve("auto", "none") == "none"
+    assert llm_reasoning.resolve("auto", None) is None
+    assert llm_reasoning.resolve("off", "high") == "none"
+    assert llm_reasoning.resolve("high", "none") == "high"
+    assert llm_reasoning.resolve("garbage", "low") == "low"  # 非法覆盖 = auto
+
+
+def test_merge_params_keeps_caller_extra_body():
+    out = llm_reasoning.merge_params(
+        {"extra_body": {"foo": 1}, "temperature": 0},
+        {"extra_body": {"thinking": {"type": "disabled"}}},
+    )
+    assert out["extra_body"] == {"foo": 1, "thinking": {"type": "disabled"}}
+    assert out["temperature"] == 0
+
+
+# ── 2. 路由真把参数发出去；400 就退一步 ───────────────────────────────────────
+
+class _Resp:
+    choices = [1]
+
+
+class _BadRequest(Exception):
+    status_code = 400
+
+
+class _FakeCompletions:
+    def __init__(self, reject_reasoning: bool = False):
+        self.calls: list[dict] = []
+        self.reject_reasoning = reject_reasoning
+
+    async def create(self, **kw):
+        self.calls.append(kw)
+        if self.reject_reasoning and ("extra_body" in kw or "reasoning_effort" in kw):
+            raise _BadRequest("unknown parameter")
+        if kw.get("stream"):
+            async def _gen():
+                yield object()
+            return _gen()
+        return _Resp()
+
+
+class _FakeClient:
+    def __init__(self, completions):
+        self.chat = type("C", (), {"completions": completions})()
+
+
+def _router(provider: Provider, completions: _FakeCompletions) -> LLMRouter:
+    r = LLMRouter([provider])
+    r._clients = {}
+    r._get_client = lambda p: _FakeClient(completions)  # type: ignore[method-assign]
+    return r
+
+
+def _ark(reasoning: str = "auto") -> Provider:
+    return Provider(
+        id="ark", base_url="https://ark.cn-beijing.volces.com/api/v3",
+        api_key="k", model="ark-code-latest", reasoning=reasoning,
+    )
+
+
+def test_router_sends_translated_param():
+    comp = _FakeCompletions()
+    r = _router(_ark(), comp)
+    asyncio.run(r.chat_completion(messages=[], reasoning="none"))
+    assert comp.calls[0]["reasoning_effort"] == "minimal"
+
+
+def test_router_provider_override_off_wins():
+    comp = _FakeCompletions()
+    r = _router(_ark(reasoning="off"), comp)
+    asyncio.run(r.chat_completion(messages=[], reasoning="high"))
+    assert comp.calls[0]["reasoning_effort"] == "minimal"
+
+
+def test_router_no_hint_sends_nothing():
+    comp = _FakeCompletions()
+    r = _router(_ark(), comp)
+    asyncio.run(r.chat_completion(messages=[]))
+    assert "extra_body" not in comp.calls[0]
+
+
+def test_router_retries_without_reasoning_on_400():
+    comp = _FakeCompletions(reject_reasoning=True)
+    r = _router(_ark(), comp)
+    resp, _ = asyncio.run(r.chat_completion(messages=[], reasoning="none"))
+    assert isinstance(resp, _Resp)
+    assert len(comp.calls) == 2
+    assert "reasoning_effort" in comp.calls[0] and "reasoning_effort" not in comp.calls[1]
+
+
+def test_router_stream_retries_without_reasoning_on_400(monkeypatch):
+    monkeypatch.setenv("RST_LLM_STREAM_USAGE", "0")
+    comp = _FakeCompletions(reject_reasoning=True)
+    r = _router(_ark(), comp)
+
+    async def _drain():
+        return [c async for c in r.chat_completion_stream(messages=[], reasoning="none")]
+
+    assert len(asyncio.run(_drain())) == 1
+    assert len(comp.calls) == 2 and "extra_body" not in comp.calls[1]
+
+
+# ── 3. thinking 帧 + 首字超时 ────────────────────────────────────────────────
+
+class _Delta:
+    def __init__(self, content=None, reasoning_content=None):
+        self.content = content
+        self.reasoning_content = reasoning_content
+
+
+class _Choice:
+    def __init__(self, **kw):
+        self.delta = _Delta(**kw)
+
+
+class _Chunk:
+    def __init__(self, **kw):
+        self.choices = [_Choice(**kw)]
+        self.usage = None
+
+
+class _P:
+    id = "fake"
+
+
+def _collect(monkeypatch, router):
+    monkeypatch.setattr("backend.llm.get_router", lambda: router)
+    monkeypatch.setattr("backend.llm.llm_available", lambda: True)
+
+    async def _msgs(question, prior, examples=None):
+        return [{"role": "user", "content": question}], [], []
+
+    async def _valid(q):
+        return {"ok": True, "error": None, "unverified": False, "missing_metrics": []}
+
+    monkeypatch.setattr("backend.llm.build_messages", _msgs)
+    monkeypatch.setattr("backend.llm.validate_query", _valid)
+
+    async def _run():
+        return [ev async for ev in llm.generate_promql_stream("q")]
+
+    return asyncio.run(_run())
+
+
+def test_stream_forwards_thinking_then_content(monkeypatch):
+    class _R:
+        async def chat_completion_stream(self, **kw):
+            assert kw.get("reasoning") == "low"  # NL→DSL 默认 low
+            yield _P(), _Chunk(reasoning_content="先看字段")
+            yield _P(), _Chunk(reasoning_content="…")
+            for ch in '{"query":{"expr":"up"},"explanation":"ok","confidence":"high"}':
+                yield _P(), _Chunk(content=ch)
+
+    monkeypatch.delenv("RST_NL2DSL_REASONING", raising=False)
+    events = _collect(monkeypatch, _R())
+    thinking = [e for e in events if e["type"] == "thinking"]
+    assert [e["text"] for e in thinking] == ["先看字段", "…"]
+    done = [e for e in events if e["type"] == "done"]
+    assert done and done[0]["query"] == {"expr": "up", "type": "instant"}
+    assert done[0]["confidence"] == "high"
+
+
+def test_stream_first_token_timeout(monkeypatch):
+    monkeypatch.setenv("RST_LLM_FIRST_TOKEN_TIMEOUT_S", "0.2")
+
+    class _R:
+        async def chat_completion_stream(self, **kw):
+            # 只吐推理、永远不吐正文 —— 思考模型想过头的样子。
+            for _ in range(50):
+                await asyncio.sleep(0.05)
+                yield _P(), _Chunk(reasoning_content="想…")
+
+    events = _collect(monkeypatch, _R())
+    assert events[-1]["type"] == "error"
+    assert events[-1]["code"] == "llm_first_token_timeout"
+    assert any(e["type"] == "thinking" for e in events)  # 超时前的思考照样转发了
+
+
+def test_stream_timeout_not_applied_once_content_started(monkeypatch):
+    monkeypatch.setenv("RST_LLM_FIRST_TOKEN_TIMEOUT_S", "0.2")
+
+    class _R:
+        async def chat_completion_stream(self, **kw):
+            yield _P(), _Chunk(content="{")
+            await asyncio.sleep(0.4)  # 正文已开始，慢一点不算超时
+            for ch in '"query":{"expr":"up"},"explanation":"ok","confidence":"high"}':
+                yield _P(), _Chunk(content=ch)
+
+    events = _collect(monkeypatch, _R())
+    assert events[-1]["type"] == "done"
+
+
+def test_reasoning_from_request_overrides_step_default():
+    # 请求级开关：on → high，off → none，不传 → 该步默认档
+    assert llm_reasoning.from_request("on", "low") == "high"
+    assert llm_reasoning.from_request("off", "high") == "none"
+    assert llm_reasoning.from_request(None, "low") == "low"
+    assert llm_reasoning.from_request("garbage", "low") == "low"

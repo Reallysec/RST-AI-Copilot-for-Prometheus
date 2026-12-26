@@ -1,0 +1,341 @@
+# IF-MIB (RFC 2863) — snmp_exporter 默认 generator.yml 中的 `if_mib` 模块
+# 命名依据：标准 snmp_exporter generator 输出（MIB 对象名即指标名），无需与 lab 额外对齐，
+# 但 lab 的 generator.yml 若改了 lookups/overrides，label 集合会变，见 README「对齐清单」。
+source: IF-MIB
+snmp_exporter_modules: [system, if_mib]
+naming_basis: standard            # standard | generator_default_inferred
+needs_lab_alignment: false
+vendors: [huawei, h3c, cisco, generic]
+common_labels:
+  instance: 设备名（如 core-01），与 blackbox-icmp 的 instance 相同 / device name, same as on blackbox-icmp
+  job: SNMP 采集任务固定为 snmp / always "snmp" for SNMP collection
+  ifIndex: 接口索引（表索引，设备重启后可能变化）/ interface table index (may change after reboot)
+  ifName: 接口短名，如 GE1/0/1、Gi0/1（由 lookup 加入）/ short name, added by lookup
+  ifDescr: 接口描述字符串，如 GigabitEthernet1/0/1（由 lookup 加入）/ interface description, added by lookup
+  ifAlias: 管理员配置的接口描述（description 命令），常含对端设备/用途（由 lookup 加入）/ operator-configured description
+  site: target 标签 - 机房/园区（lab - dc1、campus-a、campus-b）/ site
+  role: target 标签 - core/aggregation/access/border/firewall / device role
+  vendor: target 标签 - 与 vendors.yaml 的 id 一致 / vendor id
+  model: target 标签 - 设备型号，如 CE12804 / device model
+
+metrics:
+  - name: ifHCInOctets
+    oid: 1.3.6.1.2.1.31.1.1.1.6
+    type: counter
+    unit: bytes
+    description_zh: 接口累计接收字节数（64 位计数器）。计算入向带宽和利用率的首选指标。
+    description_en: Total octets received on the interface (64-bit counter). Preferred source for inbound bandwidth and utilization.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 入向带宽（bit/s）
+        desc_en: Inbound bandwidth (bit/s)
+        expr: rate(ifHCInOctets[5m]) * 8
+      - desc_zh: 入向带宽利用率（0~1）
+        desc_en: Inbound utilization ratio (0..1)
+        expr: rate(ifHCInOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0)
+      - desc_zh: 过去 24 小时入向流量总量（字节）
+        desc_en: Total inbound bytes over the last 24h
+        expr: increase(ifHCInOctets[24h])
+    notes_zh: 计数器回绕和设备重启由 rate()/increase() 自动处理。不要用 32 位 ifInOctets 计算 1G 以上链路，几十秒就会回绕。
+    notes_en: rate()/increase() handle resets. Do not use 32-bit ifInOctets on links >=1G; it wraps within seconds to minutes.
+
+  - name: ifHCOutOctets
+    oid: 1.3.6.1.2.1.31.1.1.1.10
+    type: counter
+    unit: bytes
+    description_zh: 接口累计发送字节数（64 位计数器）。计算出向带宽和利用率的首选指标。
+    description_en: Total octets transmitted on the interface (64-bit counter).
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 出向带宽（bit/s）
+        desc_en: Outbound bandwidth (bit/s)
+        expr: rate(ifHCOutOctets[5m]) * 8
+      - desc_zh: 出向带宽利用率（0~1）
+        desc_en: Outbound utilization ratio (0..1)
+        expr: rate(ifHCOutOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0)
+      - desc_zh: 出向利用率 TOP 10 接口
+        desc_en: Top 10 interfaces by outbound utilization
+        expr: topk(10, rate(ifHCOutOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0))
+
+  - name: ifHighSpeed
+    oid: 1.3.6.1.2.1.31.1.1.1.15
+    type: gauge
+    unit: megabits_per_second
+    description_zh: 接口协商速率，单位 Mbit/s（1000 = 1G）。利用率公式的分母。
+    description_en: Interface speed in Mbit/s (1000 = 1G). Denominator for utilization.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 接口速率（bit/s）
+        desc_en: Interface speed in bit/s
+        expr: ifHighSpeed * 1e6
+      - desc_zh: 速率为 0 的接口（down 或逻辑口），计算利用率时需排除
+        desc_en: Interfaces reporting speed 0 (down or logical); exclude from utilization
+        expr: ifHighSpeed == 0
+    notes_zh: 部分逻辑口（Vlanif、Loopback、NULL0）为 0 或固定值；除法前用 `> 0` 过滤，否则得到 +Inf。Eth-Trunk/Port-channel 为成员速率之和。
+    notes_en: Logical interfaces report 0 or a fixed value; filter with `> 0` before dividing to avoid +Inf. LAGs report the sum of member speeds.
+
+  - name: ifSpeed
+    oid: 1.3.6.1.2.1.2.2.1.5
+    type: gauge
+    unit: bits_per_second
+    description_zh: 接口速率（bit/s，32 位，上限约 4.29G）。10G 以上接口请用 ifHighSpeed。
+    description_en: Interface speed in bit/s (32-bit, caps at ~4.29G). Use ifHighSpeed for >=10G.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 低速接口（<= 100M）
+        desc_en: Low-speed interfaces (<= 100M)
+        expr: ifSpeed <= 1e8
+
+  - name: ifOperStatus
+    oid: 1.3.6.1.2.1.2.2.1.8
+    type: gauge
+    unit: enum
+    enum: {1: up, 2: down, 3: testing, 4: unknown, 5: dormant, 6: notPresent, 7: lowerLayerDown}
+    description_zh: 接口实际运行状态（物理/协议）。1=up，2=down，7=lowerLayerDown（下层故障，如 Trunk 成员全 down）。
+    description_en: Operational state. 1=up, 2=down, 7=lowerLayerDown.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 管理 up 但运行 down 的接口（真正的故障口）
+        desc_en: Admin up but oper down (real faults)
+        expr: (ifOperStatus == 2 or ifOperStatus == 7) and on(instance, ifIndex) ifAdminStatus == 1
+      - desc_zh: 过去 10 分钟状态变化次数（链路抖动）
+        desc_en: State changes in the last 10m (flapping)
+        expr: changes(ifOperStatus[10m])
+      - desc_zh: 每台设备 up 接口数
+        desc_en: Up interfaces per device
+        expr: count by (instance) (ifOperStatus == 1)
+    notes_zh: changes() 只能看到采集点之间的变化；采集间隔 60s 时，60s 内 down/up 来回一次会被漏掉。需要更精确时结合 ifLastChange 或设备日志。
+    notes_en: changes() only sees transitions between scrapes; a down/up cycle inside one scrape interval is invisible. Combine with ifLastChange for precision.
+
+  - name: ifAdminStatus
+    oid: 1.3.6.1.2.1.2.2.1.7
+    type: gauge
+    unit: enum
+    enum: {1: up, 2: down, 3: testing}
+    description_zh: 接口管理状态（是否 shutdown）。1=up（undo shutdown），2=down（shutdown）。
+    description_en: Administrative state. 1=up (no shutdown), 2=down (shutdown).
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 被 shutdown 的接口
+        desc_en: Administratively shut interfaces
+        expr: ifAdminStatus == 2
+
+  - name: ifLastChange
+    oid: 1.3.6.1.2.1.2.2.1.9
+    type: gauge
+    unit: timeticks_centiseconds
+    description_zh: 接口最后一次状态变化时的 sysUpTime 值（百分之一秒）。
+    description_en: sysUpTime (centiseconds) at the last operational state change.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 距上次状态变化的秒数
+        desc_en: Seconds since last state change
+        expr: (sysUpTime - on(instance) group_right ifLastChange) / 100
+      - desc_zh: 过去 1 小时 ifLastChange 有变化的接口（可发现采集间隔内的抖动）
+        desc_en: Interfaces whose ifLastChange moved in the last hour
+        expr: changes(ifLastChange[1h]) > 0
+
+  - name: sysUpTime
+    oid: 1.3.6.1.2.1.1.3
+    type: gauge
+    unit: timeticks_centiseconds
+    description_zh: SNMP 代理运行时长（百分之一秒），if_mib 模块默认采集。用于识别设备重启。约 497 天回绕。
+    description_en: SNMP agent uptime in centiseconds; walked by if_mib. Detects reboots; wraps at ~497 days.
+    labels: []
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 设备运行天数
+        desc_en: Device uptime in days
+        expr: sysUpTime / 100 / 86400
+      - desc_zh: 过去 1 小时内重启过的设备
+        desc_en: Devices rebooted in the last hour
+        expr: sysUpTime / 100 < 3600
+
+  - name: ifInErrors
+    oid: 1.3.6.1.2.1.2.2.1.14
+    type: counter
+    unit: packets
+    description_zh: 入向错误包数（CRC、帧错误、超长/超短帧等）。持续增长通常是物理层问题：光模块、光纤、网线、双工不匹配。
+    description_en: Inbound packets with errors (CRC, framing, runts/giants). Usually physical layer.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 入向错包速率（包/秒）
+        desc_en: Inbound error rate (pps)
+        expr: rate(ifInErrors[5m])
+      - desc_zh: 入向错包率（错包 / 总包）
+        desc_en: Inbound error ratio
+        expr: rate(ifInErrors[5m]) / (rate(ifHCInUcastPkts[5m]) + rate(ifHCInMulticastPkts[5m]) + rate(ifHCInBroadcastPkts[5m]) + rate(ifInErrors[5m]))
+      - desc_zh: 过去 1 小时错包最多的 10 个接口
+        desc_en: Top 10 interfaces by errors in the last hour
+        expr: topk(10, increase(ifInErrors[1h]))
+
+  - name: ifOutErrors
+    oid: 1.3.6.1.2.1.2.2.1.20
+    type: counter
+    unit: packets
+    description_zh: 出向错误包数。常见于双工不匹配（晚冲突）或硬件故障。
+    description_en: Outbound packets that could not be transmitted due to errors (late collisions, hardware).
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 出向错包速率
+        desc_en: Outbound error rate (pps)
+        expr: rate(ifOutErrors[5m])
+
+  - name: ifInDiscards
+    oid: 1.3.6.1.2.1.2.2.1.13
+    type: counter
+    unit: packets
+    description_zh: 入向丢弃包数（包本身无错，因缓冲不足、ACL/QoS、未知 VLAN 等被丢）。
+    description_en: Inbound packets discarded without errors (buffer, policy, unknown VLAN).
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 入向丢包速率
+        desc_en: Inbound discard rate (pps)
+        expr: rate(ifInDiscards[5m])
+      - desc_zh: 入向丢包率
+        desc_en: Inbound discard ratio
+        expr: rate(ifInDiscards[5m]) / (rate(ifHCInUcastPkts[5m]) + rate(ifHCInMulticastPkts[5m]) + rate(ifHCInBroadcastPkts[5m]) + rate(ifInDiscards[5m]))
+
+  - name: ifOutDiscards
+    oid: 1.3.6.1.2.1.2.2.1.19
+    type: counter
+    unit: packets
+    description_zh: 出向丢弃包数。最常见原因是出口拥塞（队列满、微突发）或 QoS 限速。
+    description_en: Outbound discards; most often egress congestion (queue full, microbursts) or QoS policing.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 出向丢包率
+        desc_en: Outbound discard ratio
+        expr: rate(ifOutDiscards[5m]) / (rate(ifHCOutUcastPkts[5m]) + rate(ifHCOutMulticastPkts[5m]) + rate(ifHCOutBroadcastPkts[5m]) + rate(ifOutDiscards[5m]))
+      - desc_zh: 过去 1 小时出向丢包最多的 10 个接口
+        desc_en: Top 10 interfaces by outbound discards in the last hour
+        expr: topk(10, increase(ifOutDiscards[1h]))
+
+  - name: ifHCInUcastPkts
+    oid: 1.3.6.1.2.1.31.1.1.1.7
+    type: counter
+    unit: packets
+    description_zh: 入向单播包数（64 位）。与 Multicast/Broadcast 相加得到总包数，作为错包率/丢包率分母。
+    description_en: Inbound unicast packets (64-bit). Sum with multicast/broadcast for total packets.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 入向总包速率（pps）
+        desc_en: Inbound total packet rate (pps)
+        expr: rate(ifHCInUcastPkts[5m]) + rate(ifHCInMulticastPkts[5m]) + rate(ifHCInBroadcastPkts[5m])
+
+  - name: ifHCInMulticastPkts
+    oid: 1.3.6.1.2.1.31.1.1.1.8
+    type: counter
+    unit: packets
+    description_zh: 入向组播包数（64 位）。
+    description_en: Inbound multicast packets (64-bit).
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql: []
+
+  - name: ifHCInBroadcastPkts
+    oid: 1.3.6.1.2.1.31.1.1.1.9
+    type: counter
+    unit: packets
+    description_zh: 入向广播包数（64 位）。突增可能是广播风暴或环路。
+    description_en: Inbound broadcast packets (64-bit). Spikes suggest a broadcast storm or loop.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 入向广播包速率超过 1000 pps 的接口（疑似环路）
+        desc_en: Interfaces receiving >1000 broadcast pps (possible loop)
+        expr: rate(ifHCInBroadcastPkts[5m]) > 1000
+
+  - name: ifHCOutUcastPkts
+    oid: 1.3.6.1.2.1.31.1.1.1.11
+    type: counter
+    unit: packets
+    description_zh: 出向单播包数（64 位）。
+    description_en: Outbound unicast packets (64-bit).
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql: []
+
+  - name: ifHCOutMulticastPkts
+    oid: 1.3.6.1.2.1.31.1.1.1.12
+    type: counter
+    unit: packets
+    description_zh: 出向组播包数（64 位）。
+    description_en: Outbound multicast packets (64-bit).
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql: []
+
+  - name: ifHCOutBroadcastPkts
+    oid: 1.3.6.1.2.1.31.1.1.1.13
+    type: counter
+    unit: packets
+    description_zh: 出向广播包数（64 位）。
+    description_en: Outbound broadcast packets (64-bit).
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql: []
+
+  - name: ifInOctets
+    oid: 1.3.6.1.2.1.2.2.1.10
+    type: counter
+    unit: bytes
+    description_zh: 入向字节数（32 位）。仅用于不支持 ifXTable 的老设备；高速链路会快速回绕。
+    description_en: Inbound octets (32-bit). Legacy devices only; wraps quickly on fast links.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [generic]
+    promql:
+      - desc_zh: 老设备入向带宽（bit/s）
+        desc_en: Inbound bandwidth on legacy devices
+        expr: rate(ifInOctets[5m]) * 8
+
+  - name: ifOutOctets
+    oid: 1.3.6.1.2.1.2.2.1.16
+    type: counter
+    unit: bytes
+    description_zh: 出向字节数（32 位），同 ifInOctets 的限制。
+    description_en: Outbound octets (32-bit); same caveats as ifInOctets.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [generic]
+    promql: []
+
+  - name: ifMtu
+    oid: 1.3.6.1.2.1.2.2.1.4
+    type: gauge
+    unit: bytes
+    description_zh: 接口 MTU。两端不一致会导致 OSPF 邻居卡在 ExStart、大包丢弃。
+    description_en: Interface MTU. Mismatch causes OSPF ExStart stalls and large-packet drops.
+    labels: [ifIndex, ifName, ifDescr, ifAlias]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: MTU 不是 1500 的物理口
+        desc_en: Interfaces with MTU != 1500
+        expr: ifMtu != 1500
+
+  - name: ifType_info
+    oid: 1.3.6.1.2.1.2.2.1.3
+    mib_object: IF-MIB::ifType
+    type: gauge
+    unit: info
+    description_zh: 接口类型（默认 generator 配置 `EnumAsInfo`，值恒为 1，类型在 label ifType 中，如 ethernetCsmacd、ieee8023adLag、softwareLoopback）。
+    description_en: Interface type as info metric (value 1, type in the ifType label) via EnumAsInfo override.
+    labels: [ifIndex, ifName, ifDescr, ifAlias, ifType]
+    vendors: [huawei, h3c, cisco, generic]
+    promql:
+      - desc_zh: 只看物理以太口的入向带宽
+        desc_en: Inbound bandwidth of physical Ethernet ports only
+        expr: rate(ifHCInOctets[5m]) * 8 and on(instance, ifIndex) ifType_info{ifType="ethernetCsmacd"}
+    notes_zh: 指标名以 lab 的 generator 配置为准（默认 generator.yml 对 ifType 用 EnumAsInfo，产生 ifType_info）。
+    notes_en: Name depends on lab generator overrides (default config yields ifType_info).

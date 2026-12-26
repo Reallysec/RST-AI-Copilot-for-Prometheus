@@ -1,0 +1,495 @@
+# RST 网络运维告警规则包（Prometheus 规则格式）。
+# 标签约定（与 lab 一致，见 README）：SNMP 采集 job="snmp"，ICMP 探测 job="blackbox-icmp"；instance = 设备名，两侧相同；
+# target 标签 site / role / vendor / model 由台账或 file_sd 写入，有就会进入记录规则和告警。
+# 台账生成的约定指标（README「rst_* 约定指标」）：rst_interface_policy、rst_firewall_session_capacity、rst_device_ha_configured。
+# 阈值是出厂默认值（决策 D3），部署时可由 Copilot 的规则编辑流程调整。严重度只用 critical / warning（决策 D4）。
+groups:
+  # ── 记录规则：把各厂商私有 MIB 统一成一套设备级指标 ────────────────────────
+  # `or` 左侧优先：同一设备同时有私有 MIB 和 HOST-RESOURCES / ENTITY-SENSOR 时取私有 MIB。没有数据的厂商自动跳过。
+  - name: network-recording
+    rules:
+      - record: network:device_cpu_usage:max_percent
+        expr: |
+          max by (instance, site, role, vendor, model) (avg_over_time(hwEntityCpuUsage[5m]))
+          or max by (instance, site, role, vendor, model) (avg_over_time(hh3cEntityExtCpuUsage[5m]))
+          or max by (instance, site, role, vendor, model) (cpmCPUTotal5minRev)
+          or max by (instance, site, role, vendor, model) (ruijieCPUUtilization5Min)
+          or max by (instance, site, role, vendor, model) (avg_over_time(jnxOperatingCPU{jnxOperatingDescr=~"(?i)routing engine.*"}[5m]))
+          or max by (instance, site, role, vendor, model) (avg_over_time(fgSysCpuUsage[5m]))
+          or max by (instance, site, role, vendor, model) (avg_over_time(sfSysCpuUsage[5m]))
+          or max by (instance, site, role, vendor, model) (zxr10SystemCpuUtility5m)
+          or max by (instance, site, role, vendor, model) (mpCpuUsage5Min)
+          or max by (instance, site, role, vendor, model) (avg_over_time(hillstoneSysCpuUtil[5m]))
+          or max by (instance, site, role, vendor, model) (avg_over_time(procUsage[5m]))
+          or max by (instance, site, role, vendor, model) (avg_over_time(hrProcessorLoad[5m]))
+
+      - record: network:device_memory_usage:max_percent
+        expr: |
+          max by (instance, site, role, vendor, model) (hwEntityMemUsage)
+          or max by (instance, site, role, vendor, model) (hh3cEntityExtMemUsage)
+          or max by (instance, site, role, vendor, model) (100 * cpmCPUMemoryUsed / (cpmCPUMemoryUsed + cpmCPUMemoryFree))
+          or max by (instance, site, role, vendor, model) (100 * ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} / (ciscoMemoryPoolUsed{ciscoMemoryPoolType="1"} + ciscoMemoryPoolFree{ciscoMemoryPoolType="1"}))
+          or max by (instance, site, role, vendor, model) (ruijieMemoryPoolCurrentUtilization)
+          or max by (instance, site, role, vendor, model) (jnxOperatingBuffer{jnxOperatingDescr=~"(?i)routing engine.*"})
+          or max by (instance, site, role, vendor, model) (fgSysMemUsage)
+          or max by (instance, site, role, vendor, model) (sfSysMemUsage)
+          or max by (instance, site, role, vendor, model) (100 * zxr10SystemMemUsed / (zxr10SystemMemSize > 0))
+          or max by (instance, site, role, vendor, model) (mpMemUsage)
+          or max by (instance, site, role, vendor, model) (100 * hillstoneSysMemUsed / hillstoneSysMemTotal)
+          or max by (instance, site, role, vendor, model) (100 * memActiveReal64 / memTotalReal64)
+          or max by (instance, site, role, vendor, model) (100 * hrStorageUsed{hrStorageDescr=~"(?i).*(physical memory|ram).*"} / (hrStorageSize > 0))
+
+      # 每台设备每类传感器的最高温度。sensor_class:
+      #   board   = 进风口/单板/机箱传感器，告警阈值 75°C
+      #   cpu_die = CPU 芯片（die）温度传感器，常态 60~85°C，告警阈值 90°C（见 device_temperature_high.md）
+      - record: network:device_temperature:celsius
+        expr: |
+          label_replace(max by (instance, site, role, vendor, model) (hwEntityTemperature > 0), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (hh3cEntityExtTemperature > 0 < 200), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (ciscoEnvMonTemperatureStatusValue > 0), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (entSensorValue and on(instance, entPhysicalIndex) entSensorType == 8), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (ruijieSystemTemperatureCurrent > 0), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (jnxOperatingTemp > 0), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (fgHwSensorEntValue{fgHwSensorEntName=~"(?i).*temp.*", fgHwSensorEntName!~"(?i).*cpu.*"}), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (fgHwSensorEntValue{fgHwSensorEntName=~"(?i).*cpu.*temp.*"}), "sensor_class", "cpu_die", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (zxr10SystemTemperature), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (mpTemperature), "sensor_class", "cpu_die", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (hillstoneSysTemperature), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (sensorsTemperatureValue{sensorsTemperatureName!~"(?i).*cpu.*"}), "sensor_class", "board", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) (sensorsTemperatureValue{sensorsTemperatureName=~"(?i).*cpu.*"}), "sensor_class", "cpu_die", "", "")
+          or label_replace(max by (instance, site, role, vendor, model) ((entPhySensorValue / 10 ^ entPhySensorPrecision) and on(instance, entPhysicalIndex) entPhySensorType == 8), "sensor_class", "board", "", "")
+
+      - record: network:device_temperature:max_celsius
+        expr: max by (instance, site, role, vendor, model) (network:device_temperature:celsius)
+
+      - record: network:firewall_sessions:current
+        expr: |
+          sum by (instance, site, role, vendor, model) (hwSecStatMonTotalSess)
+          or sum by (instance, site, role, vendor, model) (hh3cSessionStatCount)
+          or sum by (instance, site, role, vendor, model) (cfwConnectionStatValue{cfwConnectionStatService="40", cfwConnectionStatType="6"})
+          or sum by (instance, site, role, vendor, model) (jnxJsSPUMonitoringCurrentFlowSession)
+          or sum by (instance, site, role, vendor, model) (fgSysSesCount)
+          or sum by (instance, site, role, vendor, model) (sfSessionCount)
+          or sum by (instance, site, role, vendor, model) (panSessionActive)
+          or sum by (instance, site, role, vendor, model) (hillstoneSysSessionCount)
+          or sum by (instance, site, role, vendor, model) (fwNumConn)
+
+      # 会话容量只来自台账（决策 D2）。rst_* 指标没有设备标签，从 up{job="snmp"} 补上，便于按机房/厂商查询。
+      - record: network:firewall_session_capacity:max
+        expr: |
+          max by (instance) (rst_firewall_session_capacity)
+          * on(instance) group_left(site, role, vendor, model)
+          group by (instance, site, role, vendor, model) (up{job="snmp"})
+
+      # 光模块收光功率，统一成 dBm 并带 port 标签（H3C 取 ifName；Cisco 取传感器名里的端口名）。
+      # H3C HH3C-TRANSCEIVER-INFO-MIB 读数是 0.01 dBm；Cisco CISCO-ENTITY-SENSOR-MIB 是 entSensorType=14 的
+      # 「<端口> Receive Power Sensor」，按 entSensorPrecision 换算。
+      - record: network:transceiver_rx_power:dbm
+        expr: |
+          max by (instance, port, site, role, vendor, model) (
+            label_replace(hh3cTransceiverCurRXPower / 100, "port", "$1", "ifName", "(.+)")
+            or
+            label_replace(
+              entSensorValue{entPhysicalName=~".+ Receive Power Sensor"} / on(instance, entPhysicalIndex) group_left() (10 ^ entSensorPrecision),
+              "port", "$1", "entPhysicalName", "(.+) Receive Power Sensor")
+          )
+
+      # 设备自带的收光预警下限（dBm）。H3C 的阈值单位是 0.1 µW，不是 0.01 dBm，要先换算；
+      # Cisco 取关系为 lessThan / lessOrEqual 的阈值里最高的一条（minor 预警）。
+      - record: network:transceiver_rx_power_low_warn:dbm
+        expr: |
+          max by (instance, port, site, role, vendor, model) (
+            label_replace(10 * log10(hh3cTransceiverRcvPwrLoWarn > 0) - 40, "port", "$1", "ifName", "(.+)")
+            or
+            label_replace(
+              max by (instance, entPhysicalIndex, entPhysicalName, site, role, vendor, model) (
+                entSensorThresholdValue{entPhysicalName=~".+ Receive Power Sensor"}
+                and on(instance, entPhysicalIndex, entSensorThresholdIndex) entSensorThresholdRelation <= 2
+              ) / on(instance, entPhysicalIndex) group_left() (10 ^ entSensorPrecision),
+              "port", "$1", "entPhysicalName", "(.+) Receive Power Sensor")
+          )
+
+  # ── 接口 ─────────────────────────────────────────────────────────────
+  - name: network-interface
+    rules:
+      - alert: NetworkInterfaceDown
+        # 默认只报 ifAlias 非空的接口（决策 D1）。台账可用 rst_interface_policy 覆盖：
+        # policy="critical" 无描述也报，policy="ignore" 不报。没有该指标时等同默认。
+        # policy="ignore" 屏蔽该接口的所有接口级告警：down、抖动、带宽、错包、丢包（决策 D10）。
+        expr: |
+          (
+            (ifOperStatus{ifAlias!=""} == 2 or ifOperStatus{ifAlias!=""} == 7)
+            or on(instance, ifIndex)
+            ((ifOperStatus == 2 or ifOperStatus == 7) and on(instance, ifIndex) rst_interface_policy{policy="critical"})
+          )
+          and on(instance, ifIndex) ifAdminStatus == 1
+          unless on(instance, ifIndex) rst_interface_policy{policy="ignore"}
+        for: 2m
+        labels:
+          severity: critical
+          category: interface
+        annotations:
+          summary: 'Interface {{ $labels.ifName }} on {{ $labels.instance }} is down'
+          summary_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }} 中断'
+          description: 'Interface {{ $labels.ifName }} ({{ $labels.ifAlias }}) on {{ $labels.instance }} is admin up but operationally down for more than 2 minutes.'
+          description_zh: '{{ $labels.instance }} 的接口 {{ $labels.ifName }}（{{ $labels.ifAlias }}）管理状态为 up，但运行状态 down 已超过 2 分钟。'
+          runbook: runbooks/interface_down.md
+
+      - alert: NetworkInterfaceFlapping
+        expr: |
+          changes(ifOperStatus[10m]) > 3
+          unless on(instance, ifIndex) rst_interface_policy{policy="ignore"}
+        for: 0m
+        labels:
+          severity: warning
+          category: interface
+        annotations:
+          summary: 'Interface {{ $labels.ifName }} on {{ $labels.instance }} is flapping'
+          summary_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }} 链路抖动'
+          description: 'Interface {{ $labels.ifName }} ({{ $labels.ifAlias }}) on {{ $labels.instance }} changed state {{ $value }} times in 10 minutes.'
+          description_zh: '{{ $labels.instance }} 的接口 {{ $labels.ifName }}（{{ $labels.ifAlias }}）10 分钟内状态变化 {{ $value }} 次。'
+          runbook: runbooks/interface_flapping.md
+
+      - alert: NetworkInterfaceBandwidthHigh
+        expr: |
+          (
+            label_replace(rate(ifHCInOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0) > 0.8, "direction", "in", "", "")
+            or label_replace(rate(ifHCOutOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0) > 0.8, "direction", "out", "", "")
+          )
+          unless on(instance, ifIndex) rst_interface_policy{policy="ignore"}
+        for: 10m
+        labels:
+          severity: warning
+          category: interface
+        annotations:
+          summary: 'High {{ $labels.direction }} utilization on {{ $labels.instance }} {{ $labels.ifName }}'
+          summary_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }} {{ $labels.direction }} 向带宽利用率过高'
+          description: '{{ $labels.direction }} utilization of {{ $labels.ifName }} ({{ $labels.ifAlias }}) on {{ $labels.instance }} is {{ $value | humanizePercentage }} (> 80% for 10m).'
+          description_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }}（{{ $labels.ifAlias }}）{{ $labels.direction }} 向利用率 {{ $value | humanizePercentage }}，持续 10 分钟超过 80%。'
+          runbook: runbooks/interface_bandwidth_high.md
+
+      - alert: NetworkInterfaceBandwidthCritical
+        expr: |
+          (
+            label_replace(rate(ifHCInOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0) > 0.95, "direction", "in", "", "")
+            or label_replace(rate(ifHCOutOctets[5m]) * 8 / (ifHighSpeed * 1e6 > 0) > 0.95, "direction", "out", "", "")
+          )
+          unless on(instance, ifIndex) rst_interface_policy{policy="ignore"}
+        for: 5m
+        labels:
+          severity: critical
+          category: interface
+        annotations:
+          summary: 'Saturated {{ $labels.direction }} link on {{ $labels.instance }} {{ $labels.ifName }}'
+          summary_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }} {{ $labels.direction }} 向带宽接近打满'
+          description: '{{ $labels.direction }} utilization of {{ $labels.ifName }} ({{ $labels.ifAlias }}) on {{ $labels.instance }} is {{ $value | humanizePercentage }} (> 95% for 5m).'
+          description_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }}（{{ $labels.ifAlias }}）{{ $labels.direction }} 向利用率 {{ $value | humanizePercentage }}，持续 5 分钟超过 95%。'
+          runbook: runbooks/interface_bandwidth_high.md
+
+      - alert: NetworkInterfaceErrorRateHigh
+        # 错包率 > 0.1% 且错包速率 > 1 pps，避免空闲链路上零星错包误报。
+        expr: |
+          (
+            label_replace(
+              rate(ifInErrors[5m]) / (rate(ifHCInUcastPkts[5m]) + rate(ifHCInMulticastPkts[5m]) + rate(ifHCInBroadcastPkts[5m]) + rate(ifInErrors[5m])) > 0.001
+              and rate(ifInErrors[5m]) > 1,
+              "direction", "in", "", "")
+            or label_replace(
+              rate(ifOutErrors[5m]) / (rate(ifHCOutUcastPkts[5m]) + rate(ifHCOutMulticastPkts[5m]) + rate(ifHCOutBroadcastPkts[5m]) + rate(ifOutErrors[5m])) > 0.001
+              and rate(ifOutErrors[5m]) > 1,
+              "direction", "out", "", "")
+          )
+          unless on(instance, ifIndex) rst_interface_policy{policy="ignore"}
+        for: 10m
+        labels:
+          severity: warning
+          category: interface
+        annotations:
+          summary: 'Packet errors on {{ $labels.instance }} {{ $labels.ifName }} ({{ $labels.direction }})'
+          summary_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }} {{ $labels.direction }} 向错包率过高'
+          description: '{{ $labels.direction }} error ratio of {{ $labels.ifName }} ({{ $labels.ifAlias }}) on {{ $labels.instance }} is {{ $value | humanizePercentage }} (> 0.1% for 10m).'
+          description_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }}（{{ $labels.ifAlias }}）{{ $labels.direction }} 向错包率 {{ $value | humanizePercentage }}，持续 10 分钟超过 0.1%。'
+          runbook: runbooks/interface_errors.md
+
+      - alert: NetworkInterfaceDiscardRateHigh
+        # 丢包率 > 1% 且丢包速率 > 10 pps。
+        expr: |
+          (
+            label_replace(
+              rate(ifInDiscards[5m]) / (rate(ifHCInUcastPkts[5m]) + rate(ifHCInMulticastPkts[5m]) + rate(ifHCInBroadcastPkts[5m]) + rate(ifInDiscards[5m])) > 0.01
+              and rate(ifInDiscards[5m]) > 10,
+              "direction", "in", "", "")
+            or label_replace(
+              rate(ifOutDiscards[5m]) / (rate(ifHCOutUcastPkts[5m]) + rate(ifHCOutMulticastPkts[5m]) + rate(ifHCOutBroadcastPkts[5m]) + rate(ifOutDiscards[5m])) > 0.01
+              and rate(ifOutDiscards[5m]) > 10,
+              "direction", "out", "", "")
+          )
+          unless on(instance, ifIndex) rst_interface_policy{policy="ignore"}
+        for: 10m
+        labels:
+          severity: warning
+          category: interface
+        annotations:
+          summary: 'Packet discards on {{ $labels.instance }} {{ $labels.ifName }} ({{ $labels.direction }})'
+          summary_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }} {{ $labels.direction }} 向丢包率过高'
+          description: '{{ $labels.direction }} discard ratio of {{ $labels.ifName }} ({{ $labels.ifAlias }}) on {{ $labels.instance }} is {{ $value | humanizePercentage }} (> 1% for 10m).'
+          description_zh: '{{ $labels.instance }} 接口 {{ $labels.ifName }}（{{ $labels.ifAlias }}）{{ $labels.direction }} 向丢包率 {{ $value | humanizePercentage }}，持续 10 分钟超过 1%。'
+          runbook: runbooks/interface_discards.md
+
+  # ── 光模块 ───────────────────────────────────────────────────────────
+  - name: network-transceiver
+    rules:
+      - alert: NetworkTransceiverRxPowerLow
+        # 收光功率低于设备自带的预警下限。读数 <= -30 dBm 视为无光（端口 down），由 NetworkInterfaceDown 负责。
+        expr: |
+          network:transceiver_rx_power:dbm > -30
+          < on(instance, port) group_left network:transceiver_rx_power_low_warn:dbm
+        for: 5m
+        labels:
+          severity: warning
+          category: transceiver
+        annotations:
+          summary: 'Low receive optical power on {{ $labels.instance }} {{ $labels.port }}'
+          summary_zh: '{{ $labels.instance }} 端口 {{ $labels.port }} 收光功率过低'
+          description: 'Receive power of the optic in {{ $labels.port }} on {{ $labels.instance }} is {{ $value | printf "%.2f" }} dBm, below the device low-warning threshold for 5 minutes.'
+          description_zh: '{{ $labels.instance }} 端口 {{ $labels.port }} 的光模块收光功率 {{ $value | printf "%.2f" }} dBm，低于设备预警下限已 5 分钟。'
+          runbook: runbooks/transceiver_rx_power_low.md
+
+  # ── 路由 ─────────────────────────────────────────────────────────────
+  - name: network-routing
+    rules:
+      - alert: NetworkBgpSessionDown
+        # 只报管理上启用（bgpPeerAdminStatus=2 start）的会话；人为 shutdown 的不报。
+        expr: |
+          bgpPeerState != 6
+          and on(instance, bgpPeerRemoteAddr) bgpPeerAdminStatus == 2
+        for: 2m
+        labels:
+          severity: critical
+          category: routing
+        annotations:
+          summary: 'BGP session {{ $labels.bgpPeerLocalAddr }} -> {{ $labels.bgpPeerRemoteAddr }} on {{ $labels.instance }} is down'
+          summary_zh: '{{ $labels.instance }} 到 {{ $labels.bgpPeerRemoteAddr }} 的 BGP 会话中断'
+          description: 'BGP session from {{ $labels.instance }} ({{ $labels.bgpPeerLocalAddr }}) to {{ $labels.bgpPeerRemoteAddr }} has not been established for more than 2 minutes (state {{ $value }}).'
+          description_zh: '{{ $labels.instance }}（{{ $labels.bgpPeerLocalAddr }}）到 {{ $labels.bgpPeerRemoteAddr }} 的 BGP 会话已超过 2 分钟未建立（状态 {{ $value }}）。'
+          runbook: runbooks/bgp_session_down.md
+
+      - alert: NetworkBgpSessionFlapping
+        expr: increase(bgpPeerFsmEstablishedTransitions[15m]) > 2
+        for: 0m
+        labels:
+          severity: warning
+          category: routing
+        annotations:
+          summary: 'BGP session {{ $labels.bgpPeerLocalAddr }} -> {{ $labels.bgpPeerRemoteAddr }} on {{ $labels.instance }} is flapping'
+          summary_zh: '{{ $labels.instance }} 到 {{ $labels.bgpPeerRemoteAddr }} 的 BGP 会话抖动'
+          description: 'BGP session from {{ $labels.instance }} to {{ $labels.bgpPeerRemoteAddr }} was re-established {{ $value | printf "%.0f" }} times in 15 minutes.'
+          description_zh: '{{ $labels.instance }} 到 {{ $labels.bgpPeerRemoteAddr }} 的 BGP 会话 15 分钟内重建 {{ $value | printf "%.0f" }} 次。'
+          runbook: runbooks/bgp_session_flapping.md
+
+  # ── 设备 ─────────────────────────────────────────────────────────────
+  - name: network-device
+    rules:
+      - alert: NetworkDeviceUnreachable
+        expr: probe_success{job="blackbox-icmp"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          category: reachability
+        annotations:
+          summary: 'Device {{ $labels.instance }} is unreachable'
+          summary_zh: '设备 {{ $labels.instance }} 不可达'
+          description: 'Probe {{ $labels.job }} to {{ $labels.instance }} has failed for more than 2 minutes.'
+          description_zh: '{{ $labels.job }} 对 {{ $labels.instance }} 的探测已连续失败超过 2 分钟。'
+          runbook: runbooks/device_unreachable.md
+
+      - alert: NetworkDeviceCpuHigh
+        expr: network:device_cpu_usage:max_percent > 85
+        for: 10m
+        labels:
+          severity: warning
+          category: device
+        annotations:
+          summary: 'High CPU on {{ $labels.instance }}'
+          summary_zh: '{{ $labels.instance }} CPU 利用率过高'
+          description: 'CPU usage on {{ $labels.instance }} ({{ $labels.vendor }}) is {{ $value | printf "%.0f" }}% (> 85% for 10m).'
+          description_zh: '{{ $labels.instance }}（{{ $labels.vendor }}）CPU 利用率 {{ $value | printf "%.0f" }}%，持续 10 分钟超过 85%。'
+          runbook: runbooks/device_cpu_high.md
+
+      - alert: NetworkDeviceMemoryHigh
+        expr: network:device_memory_usage:max_percent > 90
+        for: 15m
+        labels:
+          severity: warning
+          category: device
+        annotations:
+          summary: 'High memory usage on {{ $labels.instance }}'
+          summary_zh: '{{ $labels.instance }} 内存利用率过高'
+          description: 'Memory usage on {{ $labels.instance }} ({{ $labels.vendor }}) is {{ $value | printf "%.0f" }}% (> 90% for 15m).'
+          description_zh: '{{ $labels.instance }}（{{ $labels.vendor }}）内存利用率 {{ $value | printf "%.0f" }}%，持续 15 分钟超过 90%。'
+          runbook: runbooks/device_memory_high.md
+
+      - alert: NetworkDeviceTemperatureHigh
+        # 阈值按传感器类别（决策 D3）：board 75°C，cpu_die 90°C。
+        expr: |
+          network:device_temperature:celsius{sensor_class="board"} > 75
+          or network:device_temperature:celsius{sensor_class="cpu_die"} > 90
+        for: 5m
+        labels:
+          severity: warning
+          category: device
+        annotations:
+          summary: 'High temperature on {{ $labels.instance }} ({{ $labels.sensor_class }})'
+          summary_zh: '{{ $labels.instance }} 温度过高（{{ $labels.sensor_class }}）'
+          description: 'Hottest {{ $labels.sensor_class }} sensor on {{ $labels.instance }} ({{ $labels.vendor }}) reads {{ $value | printf "%.0f" }}°C for 5m (thresholds - board 75°C, cpu_die 90°C).'
+          description_zh: '{{ $labels.instance }}（{{ $labels.vendor }}）{{ $labels.sensor_class }} 类传感器最高温度 {{ $value | printf "%.0f" }}°C，已持续 5 分钟（阈值：board 75°C，cpu_die 90°C）。'
+          runbook: runbooks/device_temperature_high.md
+
+      - alert: NetworkDeviceFanFailure
+        # 深信服等无私有风扇 OID 的设备走最后一个 ENTITY-SENSOR 分支（决策 D7）。
+        expr: |
+          hwEntityFanState == 2
+          or hh3cEntityExtErrorStatus == 41
+          or hh3cDevMFanStatus == 2
+          or (ciscoEnvMonFanState > 1 < 5) or ciscoEnvMonFanState == 6
+          or (entSensorStatus == 3 and on(instance, entPhysicalIndex) entSensorType == 10)
+          or ruijieSystemFanStatus == 2 or ruijieSystemFanStatus == 5
+          or jnxOperatingState{jnxOperatingContentsIndex="4"} == 6
+          or fgHwSensorEntAlarmStatus{fgHwSensorEntName=~"(?i).*fan.*"} == 1
+          or hillstoneFanStatus >= 2
+          or (entPhySensorOperStatus == 3 and on(instance, entPhysicalIndex) entPhySensorType == 10)
+        for: 1m
+        labels:
+          severity: critical
+          category: hardware
+        annotations:
+          summary: 'Fan failure on {{ $labels.instance }}'
+          summary_zh: '{{ $labels.instance }} 风扇故障'
+          description: 'A fan on {{ $labels.instance }} reports a fault (state {{ $value }}).'
+          description_zh: '{{ $labels.instance }} 有风扇上报故障（状态值 {{ $value }}）。'
+          runbook: runbooks/device_fan_failure.md
+
+      - alert: NetworkDevicePowerSupplyFailure
+        expr: |
+          hwEntityPwrState == 2
+          or hh3cEntityExtErrorStatus == 51 or hh3cEntityExtErrorStatus == 61
+          or hh3cDevMPowerStatus == 2
+          or (ciscoEnvMonSupplyState > 1 < 5) or ciscoEnvMonSupplyState == 6
+          or cefcFRUPowerOperStatus > 3 or cefcFRUPowerOperStatus == 1
+          or ruijieSystemPowerStatus == 2 or ruijieSystemPowerStatus == 5
+          or jnxOperatingState{jnxOperatingContentsIndex="2"} == 6
+          or fgHwSensorEntAlarmStatus{fgHwSensorEntName=~"(?i).*(ps[0-9u]|power).*"} == 1
+          or (hillstonePowerStatus >= 2 < 5)
+        for: 1m
+        labels:
+          severity: critical
+          category: hardware
+        annotations:
+          summary: 'Power supply failure on {{ $labels.instance }}'
+          summary_zh: '{{ $labels.instance }} 电源故障'
+          description: 'A power supply on {{ $labels.instance }} reports a fault (state {{ $value }}).'
+          description_zh: '{{ $labels.instance }} 有电源模块上报故障（状态值 {{ $value }}）。'
+          runbook: runbooks/device_power_failure.md
+
+  # ── 防火墙 ───────────────────────────────────────────────────────────
+  - name: network-firewall
+    rules:
+      - alert: NetworkFirewallSessionsNearLimit
+        # 容量只来自台账（决策 D2），没配置的设备不报。
+        expr: network:firewall_sessions:current / on(instance) group_left network:firewall_session_capacity:max > 0.8
+        for: 10m
+        labels:
+          severity: warning
+          category: firewall
+        annotations:
+          summary: 'Firewall {{ $labels.instance }} session table is filling up'
+          summary_zh: '防火墙 {{ $labels.instance }} 会话数接近上限'
+          description: 'Sessions on {{ $labels.instance }} ({{ $labels.vendor }}) are at {{ $value | humanizePercentage }} of capacity (> 80% for 10m).'
+          description_zh: '{{ $labels.instance }}（{{ $labels.vendor }}）会话数已达容量的 {{ $value | humanizePercentage }}，持续 10 分钟超过 80%。'
+          runbook: runbooks/firewall_sessions_near_limit.md
+
+      - alert: NetworkFirewallHaFailover
+        # SRX 机箱集群切换只有 trap，不覆盖（决策 D8）；H3C RBM、锐捷 RG-WALL 无核实 OID，不覆盖。
+        # Palo Alto / Check Point 的 HA 状态是 info 指标（状态在 label 里），用「10 分钟内出现过的状态数 > 1」判断。
+        expr: |
+          changes(hwVgmpGroupCfgState[10m]) > 0
+          or changes(cfwHardwareStatusValue{cfwHardwareType="6"}[10m]) > 0
+          or changes(hillstoneSysHAStatus[10m]) > 0
+          or count by (instance, site, role, vendor, model) (count_over_time(panSysHAState[10m])) > 1
+          or count by (instance, site, role, vendor, model) (count_over_time(haState[10m])) > 1
+        for: 0m
+        labels:
+          severity: warning
+          category: firewall
+        annotations:
+          summary: 'HA failover on firewall {{ $labels.instance }}'
+          summary_zh: '防火墙 {{ $labels.instance }} 发生主备切换'
+          description: 'The HA role of {{ $labels.instance }} changed in the last 10 minutes.'
+          description_zh: '{{ $labels.instance }} 的双机热备角色在过去 10 分钟内发生变化。'
+          runbook: runbooks/firewall_ha.md
+
+      - alert: NetworkFirewallHaUnitDown
+        # 只对台账标记为已配置 HA 的设备生效（决策 D6），避免单机设备的「备单元 down」误报。
+        # ASA 单元 down(3)/error(4)；华为 VGMP 不在 master(3)/slave(4) 持续 5 分钟；山石 HA 状态为 none(0)/init(1)。
+        expr: |
+          (
+            cfwHardwareStatusValue{cfwHardwareType=~"6|7"} == 3
+            or cfwHardwareStatusValue{cfwHardwareType=~"6|7"} == 4
+            or hwVgmpGroupCfgState < 3 or hwVgmpGroupCfgState > 4
+            or hillstoneSysHAStatus < 2
+          )
+          and on(instance) rst_device_ha_configured == 1
+        for: 5m
+        labels:
+          severity: warning
+          category: firewall
+        annotations:
+          summary: 'HA unit fault on firewall {{ $labels.instance }}'
+          summary_zh: '防火墙 {{ $labels.instance }} HA 单元异常'
+          description: 'An HA unit or group of {{ $labels.instance }} has been in an abnormal state (value {{ $value }}) for 5 minutes; redundancy is lost.'
+          description_zh: '{{ $labels.instance }} 的 HA 单元/组状态异常（状态值 {{ $value }}）已持续 5 分钟，冗余已失去。'
+          runbook: runbooks/firewall_ha.md
+
+      - alert: NetworkFirewallHaOutOfSync
+        expr: fgHaStatsSyncStatus == 0 and on(instance) fgHaSystemMode > 1
+        for: 15m
+        labels:
+          severity: warning
+          category: firewall
+        annotations:
+          summary: 'HA members of {{ $labels.instance }} are out of sync'
+          summary_zh: '防火墙 {{ $labels.instance }} HA 成员配置未同步'
+          description: 'HA member {{ $labels.fgHaStatsIndex }} of {{ $labels.instance }} has been unsynchronized for more than 15 minutes.'
+          description_zh: '{{ $labels.instance }} 的 HA 成员 {{ $labels.fgHaStatsIndex }} 配置未同步已超过 15 分钟。'
+          runbook: runbooks/firewall_ha.md
+
+  # ── 采集链路 ─────────────────────────────────────────────────────────
+  - name: network-collection
+    rules:
+      - alert: SnmpScrapeFailed
+        # 设备 ping 不通时只报 NetworkDeviceUnreachable，不重复报 SNMP 失败。
+        expr: up{job="snmp"} == 0 unless on(instance) probe_success{job="blackbox-icmp"} == 0
+        for: 5m
+        labels:
+          severity: warning
+          category: collection
+        annotations:
+          summary: 'SNMP collection failing for {{ $labels.instance }}'
+          summary_zh: '{{ $labels.instance }} SNMP 采集失败'
+          description: 'Job {{ $labels.job }} cannot collect SNMP metrics from {{ $labels.instance }} for more than 5 minutes.'
+          description_zh: '任务 {{ $labels.job }} 无法从 {{ $labels.instance }} 采集 SNMP 指标，已超过 5 分钟。'
+          runbook: runbooks/snmp_scrape_failed.md
+
+      - alert: SnmpScrapeSlow
+        # 按模块计时。8s = 默认 scrape_timeout 10s 的 80%；若 snmp 任务的 scrape_timeout 改过，按 80% 调整。
+        expr: snmp_scrape_duration_seconds{job="snmp"} > 8
+        for: 15m
+        labels:
+          severity: warning
+          category: collection
+        annotations:
+          summary: 'SNMP collection for {{ $labels.instance }} is close to timing out'
+          summary_zh: '{{ $labels.instance }} SNMP 采集耗时接近超时'
+          description: 'SNMP scrape of {{ $labels.instance }} (module {{ $labels.module }}) takes {{ $value | printf "%.1f" }}s (> 8s for 15m).'
+          description_zh: '{{ $labels.instance }} 的 SNMP 采集（模块 {{ $labels.module }}）耗时 {{ $value | printf "%.1f" }} 秒，持续 15 分钟超过 8 秒。'
+          runbook: runbooks/snmp_scrape_slow.md

@@ -14,9 +14,9 @@ For security vulnerabilities, follow [SECURITY.md](SECURITY.md).
 
 ## Commercial support
 
-The Community Edition is provided as is, without a service level agreement.
-For commercial support and the Professional and Enterprise editions, contact us
-through [reallysec.com](https://reallysec.com).
+The open source edition is provided as is, without a service level agreement.
+For commercial support and the Enterprise edition, contact us through
+[reallysec.com](https://reallysec.com).
 
 ---
 
@@ -26,5 +26,5 @@ through [reallysec.com](https://reallysec.com).
 issue 模板提交。安装、配置和使用问题请先查阅[文档](https://reallysec.com/docs/prometheus-ai-copilot)；
 安全漏洞请按 [SECURITY.md](SECURITY.md) 报告。
 
-社区版按现状提供，不附带服务水平承诺。商业支持及专业版、企业版请通过
+开源版按现状提供，不附带服务水平承诺。商业支持和企业版请通过
 [reallysec.com](https://reallysec.com) 联系我们。
