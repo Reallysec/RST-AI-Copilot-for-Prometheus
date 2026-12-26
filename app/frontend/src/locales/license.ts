@@ -172,7 +172,7 @@ export const licenseCopy = {
     cmpNotIncluded: '不包含',
     cmpBase: '智能查询、实时告警、静默、网络运行态势、设备台账、知识库、覆盖基线等基础功能',
     cmpUsers: '用户数',
-    cmpNodes: '多节点部署',
+    cmpNodes: '更多节点（另购）',
     cmpModelCalls: '模型调用次数',
     cmpUnlimited: '不限',
 
@@ -273,7 +273,7 @@ export const licenseCopy = {
     cmpNotIncluded: 'Not included',
     cmpBase: 'Smart query, live alerts, silences, network posture, device inventory, knowledge base, coverage baseline and every other core feature',
     cmpUsers: 'Users',
-    cmpNodes: 'Multiple nodes',
+    cmpNodes: 'More nodes (sold separately)',
     cmpModelCalls: 'Model calls',
     cmpUnlimited: 'unlimited',
 

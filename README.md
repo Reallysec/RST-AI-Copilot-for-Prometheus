@@ -118,13 +118,14 @@ For teams that want the AI to do more of the legwork, or that have to fit into a
 | **Autonomous investigation**: the AI gathers evidence over several rounds | — | ✅ |
 | **Incident reports**, **scheduled reports**, **capacity forecasts** | — | ✅ |
 | **Single sign-on** (OIDC), **audit forwarding** to a SIEM, **failover** between models | — | ✅ |
-| **Offline license activation**, several nodes | — | ✅ |
+| **Offline license activation** | — | ✅ |
 | License | AGPL-3.0 | Commercial, no AGPL obligations |
 
 The official bundle already contains the Enterprise modules, compiled and locked. An administrator unlocks them on the
 **License** page: no reinstall, no data migration.
 
-**$4,800 per installation per year**, with no user limit.
+**$4,800 per installation (one node) per year**, with no user limit. For more nodes,
+[contact sales](https://reallysec.com/en/contact).
 [Buy online](https://reallysec.com/en/products/prometheus-ai-copilot) ·
 [Start a 14-day trial](https://reallysec.com/en/products/prometheus-ai-copilot/trial) ·
 [Compare the editions](EDITIONS.md)

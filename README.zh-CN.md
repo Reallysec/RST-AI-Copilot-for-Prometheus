@@ -99,13 +99,13 @@ docker build --build-arg BACKEND_STAGE=backend-plain -t rst-copilot .
 | **自主调查**：AI 多轮检索取证 | — | ✅ |
 | **事件报告**、**定时报表**、**容量预测** | — | ✅ |
 | **单点登录**（OIDC）、**审计转发**到 SIEM、**多模型自动切换** | — | ✅ |
-| **离线激活许可证**、多个节点 | — | ✅ |
+| **离线激活许可证** | — | ✅ |
 | 授权 | AGPL-3.0 | 商业许可，无 AGPL 义务 |
 
 官方安装包里已经带有编译后的企业版模块，默认锁定。管理员在「产品激活」页激活许可证后原地解锁，不用重装，也不用迁移
 数据。
 
-**每个安装每年 4,800 美元**，不限用户数。
+**每个安装（一个节点）每年 4,800 美元**，不限用户数。需要多个节点请[联系销售](https://reallysec.com/contact)。
 [在线购买](https://reallysec.com/products/prometheus-ai-copilot) · [申请 14 天试用](https://reallysec.com/products/prometheus-ai-copilot/trial) · [版本对比](EDITIONS.zh-CN.md)
 
 **我们承诺：**已经开源的功能不会移进企业版；开源版不限制用户、设备、查询、告警和模型调用次数。
