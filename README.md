@@ -122,7 +122,11 @@ For teams that want the AI to do more of the legwork, or that have to fit into a
 | License | AGPL-3.0 | Commercial, no AGPL obligations |
 
 The official bundle already contains the Enterprise modules, compiled and locked. An administrator unlocks them on the
-**License** page: no reinstall, no data migration. [Start a 14-day trial](https://reallysec.com/en/products/prometheus-ai-copilot/trial) ·
+**License** page: no reinstall, no data migration.
+
+**$4,800 per installation per year**, with no user limit.
+[Buy online](https://reallysec.com/en/products/prometheus-ai-copilot) ·
+[Start a 14-day trial](https://reallysec.com/en/products/prometheus-ai-copilot/trial) ·
 [Compare the editions](EDITIONS.md)
 
 **Our commitment:** we will never move a feature that is open source into Enterprise, and we will never cap users,
